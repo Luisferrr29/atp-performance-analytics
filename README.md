@@ -1,2 +1,64 @@
-# atp-performance-analytics
-ATP Top 100 Performance Analysis - 2025 Season
+# ATP Top 100 Performance Analysis (2025)
+
+A Streamlit dashboard for a Master's Database Systems project. Explore the January 6, 2025 ATP Top 100 across 1,076 source match records, 12 ATP tournaments, and 214 tournament participants. The dashboard reads the project's Supabase PostgreSQL views and displays live-source results when configured.
+
+## Dashboard
+
+- **Overview** shows players with competitive results, player outcomes, wins, overall win percentage, and win percentage by surface.
+- **Players** shows sortable player-by-surface results with January 6 rank and country.
+- **Nationalities** compares countries overall and by surface. Player and rank filters also apply here.
+- **Compare** compares two to four players across surfaces.
+- **Methodology** describes the study population, metrics, surface definitions, and data sources.
+
+The sidebar filters by player, country, surface, and January 6 rank. Changes use cached view results for up to five minutes. **Refresh data** bypasses that cache.
+
+## Run locally
+
+Use Python 3.12, the version used for validation.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+## Configure Supabase securely
+
+1. Ask the database administrator for a dedicated PostgreSQL login with database connection access, schema usage, and `SELECT` on `public.atp_top100_surface_stats` and `public.atp_nationality_surface_stats`. Confirm that the role can read both views, including any permissions required by the views' security settings. Use that login in place of an owner or administrator account.
+2. In Supabase's **Connect** dialog, use a PostgreSQL connection string for that role. Use the session pooler if the deployment host requires IPv4. Substitute the dedicated role and encoded password using the format supplied by Supabase for your endpoint. Percent-encode special characters in URI components.
+3. From the repository root, save the connection string in your local `.streamlit/secrets.toml` file, which Git ignores. Restrict the file to your account, for example with `chmod 600 .streamlit/secrets.toml` on Unix. The example below uses a placeholder.
+
+   ```toml
+   ATP_DATABASE_URL = "<Supabase PostgreSQL connection string>"
+   ```
+
+   On a hosted server, set `ATP_DATABASE_URL` through the platform's environment secret manager or Streamlit's secrets panel. The environment variable takes precedence over the local secrets file. Restart Streamlit after creating the local file.
+
+The application requires TLS for TCP connections and defaults to `sslmode=require`. For hostname and certificate verification, use `sslmode=verify-full` and provide the Supabase CA certificate through `sslrootcert` where your hosting setup supports it. Both queries run in one read-only, repeatable-read transaction with connection and statement timeouts.
+
+## Deploy from GitHub
+
+Push the commit to your GitHub repository. In Streamlit Community Cloud, create an app from the desired branch, set the entry point to `app.py`, and select Python 3.12. Add `ATP_DATABASE_URL` in the app's advanced settings under **Secrets** using the TOML format above. The hosting service installs `requirements.txt`. Open the dashboard and confirm that the overview loads and that **Refresh data** can reach both Supabase views.
+
+## Data and calculations
+
+The study uses the fixed ATP Top 100 snapshot dated January 6, 2025. Eligible players' matches against opponents outside the Top 100 are included in the player view. The app reads the two existing views and requires no database migrations.
+
+| View | Columns read |
+| --- | --- |
+| `public.atp_top100_surface_stats` | `baseline_rank`, `player_id`, `player_name`, `country_code`, `surface_category`, `wins`, `losses` |
+| `public.atp_nationality_surface_stats` | `country_code`, `surface_category`, `total_wins`, `total_losses` |
+
+The player view excludes walkovers. The dashboard uses wins divided by wins plus losses, and it combines groups by summing those counts before dividing. A group with zero competitive results has no win percentage. Each match between two cohort players contributes one outcome per player, so the outcome count can differ from the distinct match count. The source study counts describe the dataset and do not change with dashboard filters.
+
+For full-cohort country comparisons, the dashboard uses the nationality view when its nonzero country and surface totals agree with the player view. If those totals differ, it shows a warning and uses the player view's outcomes. Player and rank filters also use player-level outcomes to keep country comparisons within the selected cohort subset. Faster Hard and Slower Hard are project-defined speed categories.
+
+## Tests
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+For the PostgreSQL integration test on supported platforms, install `pgserver==0.1.4` in the same virtual environment and run the suite again. The test creates its dependency views in a disposable local PostgreSQL instance, then executes the dashboard's SQL as a SELECT-only role and verifies the transaction settings. GitHub Actions runs this check on Linux along with the calculation and Streamlit tests. Test fixture values are confined to automated tests. A hosted end-to-end check requires your own Supabase connection secret.
