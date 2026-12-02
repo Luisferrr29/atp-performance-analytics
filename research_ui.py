@@ -1,0 +1,236 @@
+"""Presentation for the Discover and Surface Atlas pages."""
+
+import base64
+from pathlib import Path
+
+import altair as alt
+import pandas as pd
+import streamlit as st
+
+from analytics import (
+    SURFACES, country_surface_results, filter_players, mark_samples, surface_findings,
+)
+
+ALL_RANKS = (1, 100)
+MIN_PLAYERS = 2
+MIN_OUTCOMES = 10
+SURFACE_COLORS = {
+    "Clay": "#b45e47",
+    "Grass": "#288365",
+    "Faster Hard": "#3475a7",
+    "Slower Hard": "#78648f",
+}
+ASSETS = Path(__file__).resolve().parent / "assets"
+RESEARCH_QUESTION = (
+    "Is nationality associated with stronger performance on specific court surfaces "
+    "among the ATP Top 100?"
+)
+ATLAS_MODES = ("Win percentage", "Surface advantage", "Player outcomes")
+
+
+def brand():
+    st.html(ASSETS / "dashboard.css")
+    st.html("""
+        <div class="brand">
+          <div class="brand-court" aria-hidden="true"><span></span></div>
+          <div><strong>ATP Surface Intelligence</strong><small>January 6, 2025 ATP Top 100 cohort</small></div>
+        </div>
+    """)
+
+
+def research_hero():
+    photo = ASSETS / "hard-court.webp"
+    background = "linear-gradient(110deg, #102438 20%, #274760 100%)"
+    if photo.exists():
+        encoded = base64.b64encode(photo.read_bytes()).decode("ascii")
+        background = (
+            "linear-gradient(90deg, #102438 5%, #102438ee 47%, #10243835),"
+            f"url('data:image/webp;base64,{encoded}')"
+        )
+    st.html(f"""
+        <section class="research-hero" style="background-image: {background}">
+          <span class="eyebrow">2025 season research</span>
+          <h1>{RESEARCH_QUESTION}</h1>
+          <p>Compare country and surface results within the January 6 cohort, with the sample size behind each observed pattern.</p>
+        </section>
+    """)
+
+
+def surface_key(surfaces=SURFACES):
+    keys = "".join(
+        f'<span><i aria-hidden="true" style="background:{SURFACE_COLORS[surface]}"></i>{surface}</span>'
+        for surface in surfaces
+    )
+    st.html(f'<div class="surface-keys">{keys}</div>')
+
+
+def rate_text(value):
+    return "N/A" if pd.isna(value) else f"{value:.1%}"
+
+
+def gap_text(value):
+    return "N/A" if pd.isna(value) else f"{value:+.1f} pp"
+
+
+def show_atlas_table(frame):
+    table = frame[
+        ["country", "surface", "active_players", "played", "wins", "losses",
+         "win_rate", "cohort_rate", "cohort_outcomes", "advantage_pp", "sample"]
+    ].copy()
+    for field in ("win_rate", "cohort_rate"):
+        table[field] = table[field].map(rate_text)
+    table["advantage_pp"] = table["advantage_pp"].map(gap_text)
+    st.dataframe(
+        table.rename(columns={
+            "country": "Country", "surface": "Surface", "active_players": "Active players",
+            "played": "Outcomes", "wins": "Wins", "losses": "Losses", "win_rate": "Win %",
+            "cohort_rate": "Cohort win %", "cohort_outcomes": "Cohort outcomes",
+            "advantage_pp": "Advantage", "sample": "Sample",
+        }),
+        hide_index=True, width="stretch",
+    )
+
+
+def surface_matrix(frame, mode, surfaces):
+    if frame.empty:
+        st.info("No countries or surfaces match these filters.")
+        return
+
+    data = frame.copy()
+    eligible = data["sample"].eq("Meets minimum")
+    data["win_label"] = data["win_rate"].map(rate_text)
+    data["cohort_label"] = data["cohort_rate"].map(rate_text)
+    data["gap_label"] = data["advantage_pp"].map(gap_text)
+    if mode == "Player outcomes":
+        data["cell"] = data["played"].map(lambda value: f"{value:,}")
+        data["color_value"] = data["played"].where(data["played"] > 0)
+        scale = alt.Scale(range=["#e8f0ed", "#8dbaae"])
+        legend = alt.Legend(title="Outcomes", orient="bottom")
+    elif mode == "Surface advantage":
+        data["cell"] = data["gap_label"].where(eligible, "Low")
+        data["color_value"] = data["advantage_pp"].where(eligible)
+        maximum = max(10, data["color_value"].abs().max()) if eligible.any() else 10
+        scale = alt.Scale(domain=[-maximum, 0, maximum], range=["#d89885", "#f2f1e9", "#8abcb0"])
+        legend = alt.Legend(title="Advantage (pp)", orient="bottom")
+    else:
+        data["cell"] = data["win_label"].where(eligible, "Low")
+        data["color_value"] = data["win_rate"].where(eligible)
+        scale = alt.Scale(domain=[0, 1], range=["#edf1ec", "#8ab7a9"])
+        legend = alt.Legend(title="Win percentage", format="%", orient="bottom")
+    data.loc[data["played"].eq(0), "cell"] = "N/A"
+    countries = data.groupby("country")["played"].sum().sort_values(ascending=False, kind="stable").index.tolist()
+
+    base = alt.Chart(data).encode(
+        x=alt.X("surface:N", sort=list(surfaces), title=None, scale=alt.Scale(padding=0.07),
+                axis=alt.Axis(orient="top", labelAngle=0, labelExpr="split(datum.label, ' ')", ticks=False)),
+        y=alt.Y("country:N", sort=countries, title=None, scale=alt.Scale(padding=0.12),
+                axis=alt.Axis(ticks=False, labelPadding=8)),
+        tooltip=[
+            alt.Tooltip("country:N", title="Country"), alt.Tooltip("surface:N", title="Surface"),
+            alt.Tooltip("active_players:Q", title="Active players"), alt.Tooltip("played:Q", title="Outcomes"),
+            alt.Tooltip("wins:Q", title="Wins"), alt.Tooltip("losses:Q", title="Losses"),
+            alt.Tooltip("win_label:N", title="Win percentage"),
+            alt.Tooltip("cohort_label:N", title="Cohort surface win percentage"),
+            alt.Tooltip("cohort_outcomes:Q", title="Cohort surface outcomes"),
+            alt.Tooltip("gap_label:N", title="Surface advantage"), alt.Tooltip("sample:N", title="Sample status"),
+        ],
+    )
+    # A neutral base keeps missing and low-sample cells visible in all three modes.
+    background = base.mark_rect(color="#eeefe9", cornerRadius=4)
+    colors = base.transform_filter("isValid(datum.color_value)").mark_rect(cornerRadius=4).encode(
+        color=alt.Color("color_value:Q", scale=scale, legend=legend),
+    )
+    labels = base.mark_text(color="#14283d", fontSize=11, fontWeight=600).encode(text="cell:N")
+    chart = (background + colors + labels).properties(
+        height=max(54, len(countries) * 28),
+        description=f"Country-by-surface results showing {mode.lower()}. The evidence table contains every cell.",
+    ).configure_view(stroke=None).configure_axis(
+        domain=False, grid=False, labelColor="#334b61", labelFontSize=11,
+    )
+    st.altair_chart(chart, width="stretch", theme=None)
+
+
+def discover(players, nationalities):
+    active = players.loc[players["played"] > 0]
+    wins = int(active["wins"].sum())
+    played = int(active["played"].sum())
+    with st.container(key="cohort-metrics"):
+        columns = st.columns(4)
+        metrics = (
+            ("Active players", active["player_id"].nunique()),
+            ("Countries with results", active["country"].nunique()),
+            ("Player outcomes", played),
+            ("Cohort win percentage", rate_text(wins / played) if played else "N/A"),
+        )
+        for column, (title, value) in zip(columns, metrics):
+            column.metric(title, value, border=True)
+
+    data, mismatch = country_surface_results(players, nationalities)
+    data = mark_samples(data, min_players=MIN_PLAYERS, min_outcomes=MIN_OUTCOMES)
+    if mismatch:
+        st.warning("The nationality view totals differ from the player view. Results below use verified player outcomes.")
+
+    with st.container(key="findings"):
+        st.header("What Do the Data Suggest?")
+        findings = surface_findings(data)
+        if not findings:
+            st.info("No nonzero country–surface gap meets the minimum sample requirements in the available results.")
+        for finding in findings:
+            direction = "above" if finding["advantage_pp"] > 0 else "below"
+            st.markdown(
+                f"**{finding['country']} on {finding['surface']}** was {abs(finding['advantage_pp']):.1f} "
+                f"percentage points {direction} the cohort's surface win rate "
+                f"({rate_text(finding['win_rate'])} vs {rate_text(finding['cohort_rate'])}). "
+                f"The country sample has {finding['active_players']} active players and {finding['played']} outcomes. "
+                f"The cohort benchmark has {finding['cohort_outcomes']:,} outcomes."
+            )
+        st.caption(
+            f"Highlights show the largest positive and negative gaps among cells with at least "
+            f"{MIN_PLAYERS} active players and {MIN_OUTCOMES} outcomes. These are observed patterns. "
+            "Ranking, tournament selection, and the mix of players may contribute to the differences."
+        )
+
+    with st.container(border=True, key="surface-matrix"):
+        st.header("Country performance by surface")
+        st.caption("Surface advantage for up to eight countries with the most observed outcomes. Explore the full matrix in Surface Atlas.")
+        surface_key()
+        order = data.groupby("country")["played"].sum().nlargest(8)
+        surface_matrix(data.loc[data["country"].isin(order[order > 0].index)], "Surface advantage", SURFACES)
+
+
+def surface_atlas(players, nationalities):
+    st.header("Surface Atlas")
+    st.caption("Explore observed country results and compare each surface with the same-rank cohort.")
+    with st.container(border=True, key="atlas-filters"):
+        selections = st.columns(2)
+        with selections[0]:
+            countries = st.multiselect("Countries", sorted(players["country"].unique()), placeholder="All countries", key="atlas_countries")
+        with selections[1]:
+            surfaces = st.multiselect("Surfaces", SURFACES, default=SURFACES, key="atlas_surfaces")
+        ranks = st.slider("January 6 ranking range", *ALL_RANKS, ALL_RANKS, key="atlas_ranks")
+        minimums = st.columns(2)
+        min_players = minimums[0].number_input("Minimum active players", min_value=1, value=MIN_PLAYERS, key="atlas_min_players")
+        min_outcomes = minimums[1].number_input("Minimum outcomes", min_value=1, value=MIN_OUTCOMES, key="atlas_min_outcomes")
+
+    scoped = filter_players(players, [], [], SURFACES, ranks)
+    data, mismatch = country_surface_results(
+        scoped, nationalities if ranks == ALL_RANKS else None, surfaces=tuple(surfaces)
+    )
+    if countries:
+        data = data.loc[data["country"].isin(countries)]
+    if mismatch:
+        st.warning("The nationality view totals differ from the player view. Results below use verified player outcomes.")
+
+    data = mark_samples(data, min_players=min_players, min_outcomes=min_outcomes)
+    mode = st.radio("Heatmap metric", ATLAS_MODES, horizontal=True, key="atlas_mode")
+    with st.container(border=True, key="surface-matrix"):
+        surface_key(surfaces)
+        surface_matrix(data, mode, surfaces)
+        st.caption(
+            "Low marks a cell below either minimum. N/A marks a cell with zero outcomes. "
+            "In Player outcomes mode, sparse cells still show their counts. "
+            "The benchmark includes all countries and does not change with country or minimum-sample filters."
+        )
+    if not data.empty:
+        with st.expander("Inspect underlying results"):
+            show_atlas_table(data)

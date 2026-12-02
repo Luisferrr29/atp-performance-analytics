@@ -1,9 +1,8 @@
-"""Streamlit entry point for ATP Top 100 Performance Analysis (2025)."""
+"""Streamlit entry point for ATP Surface Intelligence."""
 
 import os
 
 import altair as alt
-import pandas as pd
 import psycopg
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
@@ -17,31 +16,11 @@ from analytics import (
 )
 from database import load_views
 
-st.set_page_config(page_title="ATP Top 100 Performance Analysis", page_icon="🎾", layout="wide")
+from research_ui import ALL_RANKS, brand, discover, research_hero, surface_atlas
 
-STYLE = """
-<style>
-[data-testid="stMainBlockContainer"] { max-width: 1280px; padding-top: 3rem; }
-[data-testid="stMetricValue"] { font-variant-numeric: tabular-nums; }
-.hero {
-    background: linear-gradient(115deg, #10213b 12%, #1e3b59 82%);
-    border-radius: 1rem; color: #fff; padding: clamp(1.4rem, 4vw, 2.8rem);
-    border-bottom: 4px solid #68d4b2; margin-bottom: .6rem;
-}
-.hero p { color: #d2e8ee; margin: 0; max-width: 42rem; font-size: 1rem; }
-.hero .season { color: #8ee7cd; font-size: .76rem; letter-spacing: .15em; font-weight: 700; }
-.hero h1 { color: #fff; font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.08;
-           letter-spacing: -.045em; margin: .55rem 0 .85rem; padding: 0; }
-</style>
-<div class="hero">
-  <p class="season">2025 ATP SEASON</p>
-  <h1>ATP Top 100 Performance Analysis</h1>
-  <p>Compare player and country results across court surfaces for the January 6, 2025 ATP Top 100.</p>
-</div>
-"""
+st.set_page_config(page_title="ATP Surface Intelligence", page_icon="🎾", layout="wide", initial_sidebar_state="collapsed")
 
-ALL_RANKS = (1, 100)
-NAVIGATION = ("Overview", "Players", "Nationalities", "Compare", "Methodology")
+NAVIGATION = ("Discover", "Surface Atlas", "Players", "Nationalities", "Compare", "Methodology")
 COLORS = ["#17695e", "#335c87", "#ae602b", "#76519e"]
 RESULT_COLUMNS = {
     "player": st.column_config.TextColumn("Player"),
@@ -148,21 +127,6 @@ def result_table(frame, fields):
     )
 
 
-def overview(frame):
-    st.header("Cohort overview")
-    wins, losses = int(frame["wins"].sum()), int(frame["losses"].sum())
-    played = wins + losses
-    metrics = st.columns(4)
-    metrics[0].metric("Players with results", f"{frame.loc[frame['played'] > 0, 'player_id'].nunique():,}", border=True)
-    metrics[1].metric("Player results", f"{played:,}", border=True)
-    metrics[2].metric("Wins", f"{wins:,}", border=True)
-    metrics[3].metric("Win percentage", f"{wins / played:.1%}" if played else "—", border=True)
-    st.caption("Metrics reflect the filters. A match between two cohort players counts once for each player.")
-    st.subheader("Win percentage by surface")
-    rates_chart(summarize(frame, "surface"), "surface", "Surface", sort=list(SURFACES))
-    st.caption("Study dataset · 1,076 match records · 12 ATP tournaments · 214 tournament participants")
-
-
 def players_page(frame):
     st.header("Player performance by surface")
     st.caption("Rank refers to the January 6, 2025 ATP snapshot. Hard-court speed groups are project-defined.")
@@ -230,15 +194,15 @@ def compare_page(frame, labels):
 
 
 def main():
-    st.html(STYLE)
-    page = st.radio("Dashboard page", NAVIGATION, horizontal=True, label_visibility="collapsed")
+    brand()
+    page = st.radio("Dashboard page", NAVIGATION, horizontal=True, label_visibility="collapsed", key="navigation", width="stretch")
+    if page == "Discover":
+        research_hero()
     if page == "Methodology":
         methodology()
         return
 
-    with st.sidebar:
-        st.header("Filters")
-        refresh = st.button("Refresh data", help="Query Supabase again before the five-minute cache expires.")
+    refresh = st.sidebar.button("Refresh data", help="Query Supabase again before the five-minute cache expires.")
     try:
         dsn = database_url()
         if not dsn:
@@ -259,6 +223,13 @@ def main():
         st.info("The player performance view returned no results.")
         return
 
+    if page == "Discover":
+        discover(players, nationalities)
+        return
+    if page == "Surface Atlas":
+        surface_atlas(players, nationalities)
+        return
+
     cohort = players[["player_id", "player", "rank"]].drop_duplicates().sort_values("rank")
     labels = {
         row.player_id: f"{row.player} · #{row.rank}"
@@ -276,9 +247,7 @@ def main():
         st.info("No player results match these filters.")
         return
 
-    if page == "Overview":
-        overview(frame)
-    elif page == "Players":
+    if page == "Players":
         players_page(frame)
     elif page == "Nationalities":
         nationality_page(frame, nationalities, countries, surfaces, bool(selected_players) or ranks != ALL_RANKS)

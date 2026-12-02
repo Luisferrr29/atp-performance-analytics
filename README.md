@@ -1,16 +1,17 @@
-# ATP Top 100 Performance Analysis (2025)
+# ATP Surface Intelligence
 
-A Streamlit dashboard for a Master's Database Systems project. Explore the January 6, 2025 ATP Top 100 across 1,076 source match records, 12 ATP tournaments, and 214 tournament participants. The dashboard reads the project's Supabase PostgreSQL views and displays live-source results when configured.
+A Streamlit research dashboard for a Master's Database Systems project. Is nationality associated with stronger performance on specific court surfaces among the January 6, 2025 ATP Top 100? The source study covers 1,076 match records, 12 ATP tournaments, and 214 tournament participants. The dashboard reads the project's Supabase PostgreSQL views and displays live-source results when configured.
 
 ## Dashboard
 
-- **Overview** shows players with competitive results, player outcomes, wins, overall win percentage, and win percentage by surface.
+- **Discover** introduces the research question, reports cohort metrics, and highlights the largest supported positive and negative country–surface gaps from the current data.
+- **Surface Atlas** switches the country-by-surface matrix between win percentage, advantage in percentage points, and outcomes. Filter by country, surfaces, January 6 rank, and minimum active players and outcomes. Inspect the values and denominators behind each cell.
 - **Players** shows sortable player-by-surface results with January 6 rank and country.
 - **Nationalities** compares countries overall and by surface. Player and rank filters also apply here.
 - **Compare** compares two to four players across surfaces.
 - **Methodology** describes the study population, metrics, surface definitions, and data sources.
 
-The sidebar filters by player, country, surface, and January 6 rank. Changes use cached view results for up to five minutes. **Refresh data** bypasses that cache.
+Player, nationality, and comparison tables use the sidebar filters. Data is cached for up to five minutes. **Refresh data** in the sidebar bypasses that cache.
 
 ## Run locally
 
@@ -53,6 +54,8 @@ The study uses the fixed ATP Top 100 snapshot dated January 6, 2025. Eligible pl
 The player view excludes walkovers. The dashboard uses wins divided by wins plus losses, and it combines groups by summing those counts before dividing. A group with zero competitive results has no win percentage. Each match between two cohort players contributes one outcome per player, so the outcome count can differ from the distinct match count. The source study counts describe the dataset and do not change with dashboard filters.
 
 For full-cohort country comparisons, the dashboard uses the nationality view when its nonzero country and surface totals agree with the player view. If those totals differ, it shows a warning and uses the player view's outcomes. Player and rank filters also use player-level outcomes to keep country comparisons within the selected cohort subset. Faster Hard and Slower Hard are project-defined speed categories.
+
+**Surface advantage** is the country win percentage minus the weighted win percentage for all cohort players on the same surface and, in Surface Atlas, within the same selected rank range. The benchmark includes the country being compared. Country display filters and sample minimums leave it unchanged. An active player has at least one competitive outcome in the group. Discover uses at least two active players and ten outcomes per highlighted country–surface cell. Surface Atlas lets readers adjust those minimums and inspect sparse cells. These thresholds are display safeguards and the gaps are descriptive, with no causal interpretation.
 
 ## Tests
 

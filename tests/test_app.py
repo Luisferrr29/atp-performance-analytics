@@ -36,7 +36,7 @@ def test_filters_and_pages(monkeypatch, view_data):
     monkeypatch.setattr(database, "load_views", lambda _: view_data)
     app = AppTest.from_file(str(APP)).run()
     assert not app.exception
-    assert [item.value for item in app.metric] == ["3", "15", "10", "66.7%"]
+    assert [item.value for item in app.metric] == ["3", "2", "15", "66.7%"]
     assert len(app.get("vega_lite_chart")) == 1
 
     app.button[0].click().run()
@@ -82,3 +82,31 @@ def test_empty_views_show_an_explicit_message(monkeypatch, view_data):
     app = AppTest.from_file(str(APP)).run()
     assert not app.exception
     assert "returned no results" in app.info[0].value
+
+
+def test_atlas_filters_metrics_and_empty_states(monkeypatch, view_data):
+    monkeypatch.setenv("ATP_DATABASE_URL", "fixture-atlas")
+    monkeypatch.setattr(database, "load_views", lambda _: view_data)
+    app = AppTest.from_file(str(APP)).run()
+    assert "What Do the Data Suggest?" in [item.value for item in app.header]
+
+    app.radio(key="navigation").set_value("Surface Atlas").run()
+    assert not app.exception
+    assert set(app.dataframe[0].value["Sample"]) == {"Meets minimum", "Low sample", "No outcomes"}
+    assert "N/A" in app.dataframe[0].value["Win %"].tolist()
+
+    app.multiselect(key="atlas_countries").set_value(["AAA"]).run()
+    app.radio(key="atlas_mode").set_value("Surface advantage").run()
+    assert len(app.get("vega_lite_chart")) == 1
+    assert set(app.dataframe[0].value["Country"]) == {"AAA"}
+    assert app.dataframe[0].value.loc[0, "Cohort outcomes"] == 11
+
+    app.radio(key="atlas_mode").set_value("Player outcomes").run()
+    app.number_input(key="atlas_min_outcomes").set_value(12).run()
+    assert "Meets minimum" not in app.dataframe[0].value["Sample"].tolist()
+    app.slider(key="atlas_ranks").set_value((21, 50)).run()
+    assert app.dataframe[0].value.loc[0, "Cohort outcomes"] == 1
+
+    app.multiselect(key="atlas_surfaces").set_value([]).run()
+    assert not app.exception
+    assert "No countries or surfaces" in app.info[0].value
