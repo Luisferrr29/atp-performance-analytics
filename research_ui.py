@@ -72,23 +72,22 @@ def gap_text(value):
     return "N/A" if pd.isna(value) else f"{value:+.1f} pp"
 
 
+def flat_table(frame, columns, rates=(), gaps=()):
+    table = frame[list(columns)].copy()
+    for name in rates:
+        table[name] = table[name].map(rate_text)
+    for name in gaps:
+        table[name] = table[name].map(gap_text)
+    st.dataframe(table.rename(columns=columns), hide_index=True, width="stretch")
+
+
 def show_atlas_table(frame):
-    table = frame[
-        ["country", "surface", "active_players", "played", "wins", "losses",
-         "win_rate", "cohort_rate", "cohort_outcomes", "advantage_pp", "sample"]
-    ].copy()
-    for field in ("win_rate", "cohort_rate"):
-        table[field] = table[field].map(rate_text)
-    table["advantage_pp"] = table["advantage_pp"].map(gap_text)
-    st.dataframe(
-        table.rename(columns={
-            "country": "Country", "surface": "Surface", "active_players": "Active players",
-            "played": "Outcomes", "wins": "Wins", "losses": "Losses", "win_rate": "Win %",
-            "cohort_rate": "Cohort win %", "cohort_outcomes": "Cohort outcomes",
-            "advantage_pp": "Advantage", "sample": "Sample",
-        }),
-        hide_index=True, width="stretch",
-    )
+    flat_table(frame, {
+        "country": "Country", "surface": "Surface", "active_players": "Active players",
+        "played": "Outcomes", "wins": "Wins", "losses": "Losses", "win_rate": "Win %",
+        "cohort_rate": "Cohort win %", "cohort_outcomes": "Cohort outcomes",
+        "advantage_pp": "Advantage", "sample": "Sample",
+    }, rates=["win_rate", "cohort_rate"], gaps=["advantage_pp"])
 
 
 def surface_matrix(frame, mode, surfaces):
@@ -158,9 +157,9 @@ def discover(players, nationalities):
         columns = st.columns(4)
         metrics = (
             ("Active players", active["player_id"].nunique()),
-            ("Countries with results", active["country"].nunique()),
+            ("Active countries", active["country"].nunique()),
             ("Player outcomes", played),
-            ("Cohort win percentage", rate_text(wins / played) if played else "N/A"),
+            ("Cohort win %", rate_text(wins / played) if played else "N/A"),
         )
         for column, (title, value) in zip(columns, metrics):
             column.metric(title, value, border=True)
@@ -201,7 +200,7 @@ def discover(players, nationalities):
 def surface_atlas(players, nationalities):
     st.header("Surface Atlas")
     st.caption("Explore observed country results and compare each surface with the same-rank cohort.")
-    with st.container(border=True, key="atlas-filters"):
+    with st.expander("Atlas filters"):
         selections = st.columns(2)
         with selections[0]:
             countries = st.multiselect("Countries", sorted(players["country"].unique()), placeholder="All countries", key="atlas_countries")
@@ -234,3 +233,74 @@ def surface_atlas(players, nationalities):
     if not data.empty:
         with st.expander("Inspect underlying results"):
             show_atlas_table(data)
+
+
+def methodology():
+    st.header("Methodology and data sources")
+    st.markdown(
+        f"**Research question.** {RESEARCH_QUESTION} "
+        "The study hypothesis is that some countries show different win-rate gaps across surfaces, "
+        "even when the comparison is narrowed to similar baseline rankings."
+    )
+    with st.container(border=True):
+        st.subheader("Study population")
+        st.markdown(
+            "The source study covers **1,076 match records**, **12 ATP tournaments**, and "
+            "**214 tournament participants**. The analytical cohort is the ATP Top 100 as of "
+            "January 6, 2025. Later rank changes leave membership fixed. A cohort player's record "
+            "includes matches against opponents outside the Top 100. Walkovers are excluded."
+        )
+        st.markdown(
+            "A match record tracks a distinct match. The dashboard counts competitive player outcomes. "
+            "When both players belong to the cohort, the match contributes one win and one loss. "
+            "When only one player belongs, it contributes that player's result."
+        )
+        surface_key()
+        st.caption("The project defines four surface groups, including the Faster Hard and Slower Hard split.")
+
+    st.subheader("Data engineering")
+    st.markdown(
+        "**Analytical lineage.** Tournament results provide match and opponent information. The January 6 ranking "
+        "snapshot supplies cohort membership, rank, and player identity. The analysis joins results to the fixed "
+        "cohort by player, applies the project's surface mapping, excludes walkovers, and aggregates wins and losses."
+    )
+    st.markdown(
+        "**PostgreSQL relational model.** The analytical join relates player identities and the ranking snapshot "
+        "to tournament match participants, then groups outcomes by player and surface or by country and surface. "
+        "The app consumes the following two aggregate relations from Supabase:"
+    )
+    st.markdown(
+        "- **`public.atp_top100_surface_stats`** has one row per cohort player and surface, with player ID, "
+        "baseline rank, country code, wins, and losses.\n"
+        "- **`public.atp_nationality_surface_stats`** has one row per country and surface, with aggregated wins and losses."
+    )
+    st.markdown(
+        "**Read path.** Streamlit reads both views within a read-only PostgreSQL transaction and caches the results "
+        "for five minutes. It reconciles country counts against the player view and recomputes them from player rows "
+        "when the aggregates differ or a rank filter is applied. No database writes are part of this pipeline."
+    )
+
+    st.subheader("How to read the measures")
+    st.markdown(
+        "- **Win percentage** is total wins ÷ (total wins + total losses). Aggregates pool counts before dividing. "
+        "A group with no outcomes shows N/A.\n"
+        "- **Surface advantage** is the group win percentage minus the weighted cohort win percentage for the "
+        "same surface and rank scope, in percentage points. The benchmark includes the focal group.\n"
+        "- **Active players** counts distinct cohort players with at least one competitive outcome in the group. "
+        "Discover requires at least two active players and ten outcomes per highlighted cell. Adjustable thresholds "
+        "help readers flag sparse results.\n"
+        "- **Specialization spread** is the highest minus lowest surface advantage across eligible surfaces. "
+        "It requires at least two eligible surfaces.\n"
+        "- **Ranking sensitivity** drops each focal-country player in turn from both the rank-band country and "
+        "cohort rates. The displayed range describes how much the gap depends on those players."
+    )
+
+    st.subheader("Limits of the evidence")
+    st.markdown(
+        "The tournament selection, rank distribution, opponents, and uneven surface participation can influence "
+        "the observed gaps. Results from the same player are repeated, and two cohort outcomes can share a match. "
+        "The sensitivity range is descriptive and supplies no confidence interval. Comparing within rank bands "
+        "can reduce some ranking differences while leaving variation inside each band. "
+        "Country codes describe the nationality recorded in the study. Birthplace, training history, and causal "
+        "effects require separate evidence."
+    )

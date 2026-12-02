@@ -160,3 +160,83 @@ def surface_findings(frame):
                 ascending=[sign < 0, False, True, True],
             ).iloc[0])
     return leaders
+
+
+RANK_BANDS = {
+    "Top 20": (1, 20),
+    "Ranks 21–50": (21, 50),
+    "Ranks 51–100": (51, 100),
+}
+
+
+def player_surface_results(player_rows, player_ids, surfaces):
+    """Compare each selected player's result with the same-scope country and cohort."""
+    profiles = player_rows.loc[player_rows["player_id"].isin(player_ids), ["player_id", "player", "country", "rank"]]
+    profiles = profiles.drop_duplicates()
+    selected = profiles.merge(pd.DataFrame({"surface": list(surfaces)}), how="cross")
+    fields = ["player_id", "surface", "wins", "losses"]
+    results = selected.merge(player_rows[fields], on=["player_id", "surface"], how="left")
+    results[["wins", "losses"]] = results[["wins", "losses"]].fillna(0).astype(int)
+    results = with_rates(results)
+    benchmarks, _ = country_surface_results(player_rows, surfaces=surfaces)
+    components = benchmarks.rename(
+        columns={"played": "country_outcomes", "win_rate": "country_rate"}
+    )
+    return results.merge(
+        components[["country", "surface", "country_outcomes", "country_rate", "cohort_outcomes", "cohort_rate"]],
+        on=["country", "surface"], how="left",
+    ).sort_values("rank", kind="stable")
+
+
+def specialization_range(frame):
+    """Spread in eligible cohort-relative rates, expressed in percentage points."""
+    rates = frame.loc[frame["sample"].eq("Meets minimum"), "advantage_pp"].dropna()
+    if len(rates) < 2:
+        return None
+    return rates.max() - rates.min()
+
+
+def country_comparison(player_rows, country_a, country_b, surface, *, min_players, min_outcomes):
+    """Compare two countries' observed results on a single surface."""
+    data, _ = country_surface_results(player_rows, surfaces=(surface,))
+    rows = data.set_index("country").reindex([country_a, country_b]).reset_index()
+    rows["surface"] = surface
+    for field in ("wins", "losses", "played", "active_players"):
+        rows[field] = rows[field].fillna(0).astype(int)
+    for field in ("cohort_rate", "cohort_outcomes"):
+        baseline = data[field].iloc[0] if not data.empty else (0 if field == "cohort_outcomes" else float("nan"))
+        rows[field] = baseline
+    rows = mark_samples(rows, min_players=min_players, min_outcomes=min_outcomes)
+    if rows["sample"].eq("Meets minimum").all():
+        return rows, (rows["win_rate"].iloc[0] - rows["win_rate"].iloc[1]) * 100
+    return rows, None
+
+
+def rank_band_evidence(player_rows, country, surface, *, min_players, min_outcomes):
+    """Evaluate within-band gaps and their sensitivity to each focal player."""
+    results = []
+    on_surface = player_rows.loc[player_rows["surface"].eq(surface)]
+    for band, bounds in RANK_BANDS.items():
+        cohort = on_surface.loc[on_surface["rank"].between(*bounds)]
+        focal = cohort.loc[cohort["country"].eq(country) & cohort["played"].gt(0)]
+        wins, played = int(focal["wins"].sum()), int(focal["played"].sum())
+        cohort_wins, cohort_played = int(cohort["wins"].sum()), int(cohort["played"].sum())
+        win_rate = wins / played if played else float("nan")
+        cohort_rate = cohort_wins / cohort_played if cohort_played else float("nan")
+        result = {
+            "band": band, "active_players": len(focal), "wins": wins, "losses": played - wins,
+            "played": played, "cohort_outcomes": cohort_played, "win_rate": win_rate,
+            "cohort_rate": cohort_rate, "advantage_pp": (win_rate - cohort_rate) * 100,
+            "sensitivity_low": float("nan"), "sensitivity_high": float("nan"),
+        }
+        remaining = played - focal["played"]
+        if len(focal) >= max(min_players, 3) and played >= min_outcomes and remaining.ge(min_outcomes).all():
+            # The focal country is part of the comparison cohort, so remove each player's
+            # outcomes from both rates. The underlying views do not identify paired matches.
+            reduced_country = (wins - focal["wins"]) / remaining
+            reduced_cohort = (cohort_wins - focal["wins"]) / (cohort_played - focal["played"])
+            gaps = (reduced_country - reduced_cohort) * 100
+            result["sensitivity_low"] = gaps.min()
+            result["sensitivity_high"] = gaps.max()
+        results.append(result)
+    return mark_samples(pd.DataFrame(results), min_players=min_players, min_outcomes=min_outcomes)

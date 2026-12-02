@@ -49,7 +49,6 @@
 .st-key-findings { background: #edf0e8; border: 1px solid #dae2d6; border-radius: .75rem; padding: 1rem 1.2rem; }
 .st-key-findings h2 { padding-top: .2rem; }
 .st-key-surface-matrix { background: #fffefa; }
-.st-key-atlas-filters { background: #fffefa; }
 .st-key-cohort-metrics [data-testid="stHorizontalBlock"] { gap: .65rem; }
 @media (max-width: 660px) {
     [data-testid="stMainBlockContainer"] { padding-top: 4.25rem; padding-left: 1rem; padding-right: 1rem; }
