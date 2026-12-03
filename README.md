@@ -1,16 +1,18 @@
-# ATP Top 100 Performance Analysis (2025)
+# ATP Surface Intelligence
 
-A Streamlit dashboard for a Master's Database Systems project. Explore the January 6, 2025 ATP Top 100 across 1,076 source match records, 12 ATP tournaments, and 214 tournament participants. The dashboard reads the project's Supabase PostgreSQL views and displays live-source results when configured.
+A Streamlit research dashboard for a Master's Database Systems project. Is nationality associated with stronger performance on specific court surfaces among the January 6, 2025 ATP Top 100? The source study covers 1,076 match records, 12 ATP tournaments, and 214 tournament participants. The dashboard reads the project's Supabase PostgreSQL views and displays live-source results when configured.
 
 ## Dashboard
 
-- **Overview** shows players with competitive results, player outcomes, wins, overall win percentage, and win percentage by surface.
-- **Players** shows sortable player-by-surface results with January 6 rank and country.
-- **Nationalities** compares countries overall and by surface. Player and rank filters also apply here.
-- **Compare** compares two to four players across surfaces.
-- **Methodology** describes the study population, metrics, surface definitions, and data sources.
+- **Discover** opens with “Beyond the Surface,” then presents the study metrics, threshold-qualified findings and a descriptive research conclusion. Follow the featured player-removal example into Country DNA.
+- **Surface Atlas** switches the country-by-surface matrix between win percentage, advantage in percentage points, and outcomes. Highlight a country for a four-surface profile. Filter by country, surfaces, January 6 rank, and minimum active players and outcomes. Inspect cell denominators, reveal sparse countries, and compare eligible groups in the surface leaderboards.
+- **Country DNA** shows a country profile, a four-surface fingerprint, sample sizes, and its strongest and weakest supported surfaces. Star Player Impact compares the original and adjusted country rates after removing one selected player, with the player's share of country wins shown separately.
+- **Player Lab** explores individual profiles or compares up to four players against country and cohort benchmarks within the selected rank range. A leave-this-player-out option removes only the focal player from their country benchmark.
+- **Surface Comparison Lab** compares two countries’ observed results within a surface and rank range and tests how removing one player changes the gap. The original cohort benchmark stays fixed. Both countries must meet the selected sample minimums before a gap appears.
+- **Research Lab** compares country–surface results within three January 6 ranking bands and exposes player-level evidence and leave-one-player-out sensitivity where supported.
+- **Methodology** documents the research question, data lineage, PostgreSQL views, measures, and limitations.
 
-The sidebar filters by player, country, surface, and January 6 rank. Changes use cached view results for up to five minutes. **Refresh data** bypasses that cache.
+Filters are on the pages they affect. Data is cached for up to five minutes. **Refresh data** in the sidebar bypasses that cache.
 
 ## Run locally
 
@@ -53,6 +55,14 @@ The study uses the fixed ATP Top 100 snapshot dated January 6, 2025. Eligible pl
 The player view excludes walkovers. The dashboard uses wins divided by wins plus losses, and it combines groups by summing those counts before dividing. A group with zero competitive results has no win percentage. Each match between two cohort players contributes one outcome per player, so the outcome count can differ from the distinct match count. The source study counts describe the dataset and do not change with dashboard filters.
 
 For full-cohort country comparisons, the dashboard uses the nationality view when its nonzero country and surface totals agree with the player view. If those totals differ, it shows a warning and uses the player view's outcomes. Player and rank filters also use player-level outcomes to keep country comparisons within the selected cohort subset. Faster Hard and Slower Hard are project-defined speed categories.
+
+**Surface advantage** is the country win percentage minus the weighted win percentage for all cohort players on the same surface and, in Surface Atlas, within the same selected rank range. The benchmark includes the country being compared. Country highlights, country display filters and sample minimums leave it unchanged.
+
+**Sample minimums.** An active player has at least one competitive outcome in the group. Discover defaults to three active players and 30 outcomes per highlighted country–surface group to avoid emphasizing the smallest samples. Surface Atlas, Country DNA, and Research Lab start at two active players and 10 outcomes so readers can explore smaller groups after splitting by surface or rank. These thresholds are display safeguards. A player's sporting nationality is the code used for grouping. Birthplace, upbringing, and training history require separate evidence, and the observed gaps cannot establish causation.
+
+**Specialization spread** is the range of cohort-relative surface advantages across a country's eligible surfaces. It requires at least two eligible surfaces.
+
+**Ranking sensitivity** reports the lowest and highest gap after leaving out each active focal-country player in turn. Each removal affects both the focal and reference counts. The check requires at least three active focal players and enough outcomes after each removal. These ranges describe sensitivity to player composition. Repeated player outcomes and the two sides of a single match can be dependent, which the aggregate views cannot resolve.
 
 ## Tests
 
