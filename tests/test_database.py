@@ -24,10 +24,16 @@ def test_insecure_tls_setting_is_rejected():
 @pytest.fixture
 def postgres_server(monkeypatch, pytestconfig):
     cache_dir = pytestconfig.cache.mkdir("postgres")
-    with TemporaryDirectory(dir=cache_dir) as runtime:
+    socket_root = Path("/tmp")
+    # pgserver uses the data directory for its socket when the path is short enough.
+    # Keep its XDG lock directory separate because some systems reject /tmp for XDG.
+    with (
+        TemporaryDirectory(dir=cache_dir) as runtime,
+        TemporaryDirectory(prefix="atp-pg-", dir=socket_root if socket_root.is_dir() else None) as data_dir,
+    ):
         monkeypatch.setenv("XDG_RUNTIME_DIR", runtime)
         pgserver = pytest.importorskip("pgserver")
-        with pgserver.get_server(Path(runtime) / "pg", cleanup_mode="delete") as server:
+        with pgserver.get_server(Path(data_dir) / "pg", cleanup_mode="delete") as server:
             yield server
 
 
