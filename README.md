@@ -4,9 +4,9 @@ A Streamlit research dashboard for a Master's Database Systems project. Is natio
 
 ## Dashboard
 
-- **Discover** introduces the research question, reports cohort metrics, and uses adjustable sample thresholds for finding cards and a descriptive research conclusion.
+- **Discover** opens with “Beyond the Surface,” then presents the study metrics, threshold-qualified findings and a descriptive research conclusion. Follow the featured player-removal example into Country DNA.
 - **Surface Atlas** switches the country-by-surface matrix between win percentage, advantage in percentage points, and outcomes. Filter by country, surfaces, January 6 rank, and minimum active players and outcomes. Inspect the values and denominators behind each cell, show sparse countries when needed, and compare eligible countries in the surface leaderboards.
-- **Country DNA** shows a four-surface profile, sample sizes, strongest and weakest supported surfaces, and the highest-ranked cohort players for a country. Star Player Impact recomputes country rates and sample sizes after removing one selected player.
+- **Country DNA** shows a country profile, a four-surface fingerprint, sample sizes, and its strongest and weakest supported surfaces. Star Player Impact compares the original and adjusted country rates after removing one selected player, with the player's share of country wins shown separately.
 - **Player Lab** explores individual profiles or compares up to four players against country and cohort benchmarks within the selected rank range. A leave-this-player-out option removes only the focal player from their country benchmark.
 - **Surface Comparison Lab** compares two countries’ observed results within a surface and rank range and tests how removing one player changes the gap. The original cohort benchmark stays fixed. Both countries must meet the selected sample minimums before a gap appears.
 - **Research Lab** compares country–surface results within three January 6 ranking bands and exposes player-level evidence and leave-one-player-out sensitivity where supported.

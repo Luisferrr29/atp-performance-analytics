@@ -1,0 +1,399 @@
+.discover-hero {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    align-items: center;
+    min-height: 21rem;
+    overflow: hidden;
+    padding: clamp(2rem, 5.4vw, 4rem);
+    border: 1px solid #254359;
+    border-radius: 1.55rem;
+    color: #fff;
+    background: radial-gradient(ellipse at 90% 96%, #275268 0%, transparent 55%),
+        linear-gradient(110deg, var(--atp-navy, #102238) 42%, var(--atp-navy-2, #193650));
+    box-shadow: 0 .75rem 1.9rem #10223814;
+}
+
+.discover-hero-copy {
+    max-width: 42rem;
+}
+
+#discover-title {
+    max-width: 100%;
+    margin: .85rem 0 1rem;
+    padding: 0;
+    color: #fff;
+    font-family: var(--atp-display, system-ui, sans-serif);
+    font-size: clamp(3.05rem, 7.2vw, 5.55rem);
+    font-weight: 800;
+    letter-spacing: -.075em;
+    line-height: 1;
+    text-wrap: balance;
+}
+
+.discover-hero-copy p { margin: 0; }
+
+.discover-hero-copy .discover-season {
+    display: inline-flex;
+    align-items: center;
+    gap: .6rem;
+    color: #cee0eb;
+    font-size: .76rem;
+    font-weight: 750;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+
+.discover-season::before {
+    width: .52rem;
+    height: .52rem;
+    border-radius: 50%;
+    background: var(--atp-lime, #c5ec86);
+    box-shadow: 0 0 0 .22rem #c5ec8620;
+    content: "";
+}
+
+.discover-hero-copy .discover-question {
+    max-width: 32rem;
+    color: #ecf4f8;
+    font-size: clamp(1rem, 2.05vw, 1.33rem);
+    font-weight: 600;
+    line-height: 1.42;
+    text-wrap: pretty;
+}
+
+.discover-hero-copy .discover-message {
+    margin-top: .82rem;
+    color: #bbcedc;
+    font-size: clamp(.92rem, 1.5vw, 1rem);
+    line-height: 1.5;
+}
+
+.discover-court {
+    position: absolute;
+    z-index: -1;
+    right: -1.9%;
+    bottom: -15%;
+    width: 47%;
+    aspect-ratio: 540 / 316;
+    background-size: contain;
+    background-repeat: no-repeat;
+    opacity: .84;
+    transform: rotate(-9deg);
+    pointer-events: none;
+}
+
+.st-key-discover-metrics [data-testid="stHorizontalBlock"] {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(.55rem, 1.4vw, 1rem);
+}
+
+.st-key-discover-metrics [data-testid="stColumn"] {
+    width: 100%;
+    min-width: 0;
+    padding: .9rem clamp(.72rem, 1.65vw, 1.2rem);
+    border: 1px solid var(--atp-line, #dce2e0);
+    border-radius: 1rem;
+    background: var(--atp-paper, #fff);
+    box-shadow: 0 .25rem 1rem #10223807;
+}
+
+.st-key-discover-metrics [data-testid="stVerticalBlock"] { gap: .2rem; }
+
+.st-key-discover-metrics [data-testid="stMetric"] {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.st-key-discover-metrics [data-testid="stMetricLabel"] p {
+    color: #4d6274;
+    font-size: clamp(.77rem, 1.3vw, .92rem);
+    font-weight: 700;
+    white-space: normal;
+}
+
+.st-key-discover-metrics [data-testid="stMetricValue"] {
+    color: var(--atp-navy, #102238);
+    font-family: var(--atp-display, system-ui, sans-serif);
+    font-size: clamp(1.75rem, 4.1vw, 2.65rem);
+    font-weight: 800;
+    letter-spacing: -.06em;
+    line-height: 1.15;
+}
+
+.st-key-discover-metrics [data-testid="stCaptionContainer"] p {
+    color: #526679;
+    font-size: .79rem;
+    line-height: 1.4;
+}
+
+.st-key-discover-story,
+.st-key-discover-answer,
+.st-key-discover-star {
+    margin-top: clamp(1rem, 3vw, 2.15rem);
+}
+
+.st-key-discover-story [data-testid="stHeadingWithActionElements"] h2,
+.st-key-discover-answer [data-testid="stHeadingWithActionElements"] h2,
+.st-key-discover-star [data-testid="stHeadingWithActionElements"] h2 {
+    padding: 0;
+    text-wrap: balance;
+}
+
+.st-key-discover-story [data-testid="stMarkdownContainer"] p { color: #526679; }
+
+.discover-findings {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: clamp(.7rem, 1.7vw, 1rem);
+}
+
+.discover-finding {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 1.1rem clamp(.9rem, 1.6vw, 1.25rem);
+    border: 1px solid var(--atp-line, #dce2e0);
+    border-top: 3px solid var(--finding-surface);
+    border-radius: 1rem;
+    background: var(--atp-paper, #fff);
+    box-shadow: 0 .3rem .95rem #10223808;
+}
+
+.discover-finding p { margin: 0; }
+
+.discover-finding .discover-finding-surface {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    margin-bottom: .4rem;
+    color: #4b6073;
+    font-size: .82rem;
+    font-weight: 700;
+}
+
+.discover-finding-surface::before {
+    flex: 0 0 .54rem;
+    width: .54rem;
+    height: .54rem;
+    border-radius: 50%;
+    background: var(--finding-surface);
+    content: "";
+}
+
+.discover-finding h3 {
+    margin: 0;
+    padding: 0;
+    color: var(--atp-ink, #17283a);
+    overflow-wrap: anywhere;
+}
+
+.discover-finding .discover-finding-gap {
+    margin: .85rem 0 .12rem;
+    color: var(--atp-navy, #102238);
+    font-family: var(--atp-display, system-ui, sans-serif);
+    font-size: clamp(1.65rem, 3.8vw, 2.35rem);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.065em;
+    line-height: 1.05;
+}
+
+.discover-finding .discover-finding-context {
+    color: #4b6073;
+    font-size: .8rem;
+    line-height: 1.35;
+}
+
+.discover-finding .discover-finding-explanation {
+    flex: 1;
+    margin: .94rem 0 .8rem;
+    color: var(--atp-ink, #17283a);
+    font-size: .89rem;
+    line-height: 1.47;
+}
+
+.discover-finding .discover-finding-sample {
+    padding-top: .7rem;
+    border-top: 1px solid var(--atp-line, #dce2e0);
+    color: #4b6073;
+    font-size: .79rem;
+    font-weight: 650;
+    line-height: 1.4;
+}
+
+.discover-evidence {
+    display: grid;
+    grid-template-columns: 1.12fr 1fr;
+    gap: clamp(.8rem, 1.8vw, 1.1rem);
+}
+
+.discover-evidence > article {
+    min-width: 0;
+    padding: clamp(1rem, 2.3vw, 1.5rem);
+    border: 1px solid #d9e4df;
+    border-radius: 1rem;
+}
+
+.discover-evidence .discover-evidence-supported { background: #eaf2ed; }
+
+.discover-evidence .discover-evidence-uncertain {
+    border-color: #e5dfd4;
+    background: #f5f1e9;
+}
+
+.discover-evidence h3 {
+    margin: 0 0 .5rem;
+    padding: 0;
+    color: var(--atp-navy, #102238);
+}
+
+.discover-evidence p {
+    margin: 0;
+    color: #374d61;
+    font-size: .94rem;
+    line-height: 1.54;
+}
+
+.st-key-discover-star {
+    padding: clamp(1.15rem, 3.75vw, 2.35rem);
+    overflow: hidden;
+    border: 1px solid #2a4a61;
+    border-radius: 1.2rem;
+    color: #eef4f6;
+    background: radial-gradient(ellipse at right bottom, #294f65, transparent 76%), var(--atp-navy, #102238);
+    box-shadow: 0 .65rem 1.45rem #10223817;
+}
+
+.st-key-discover-star [data-testid="stHeadingWithActionElements"] h2 { color: #fff; }
+
+.st-key-discover-star [data-testid="stMarkdownContainer"] p { color: #ecf2f6; }
+
+.st-key-discover-star [data-testid="stCaptionContainer"] p {
+    color: #c1d0dc;
+    font-size: .82rem;
+}
+
+.discover-star-layout {
+    display: grid;
+    grid-template-columns: .9fr 1.1fr;
+    align-items: center;
+    gap: clamp(1rem, 4.5vw, 3rem);
+    padding-top: .35rem;
+}
+
+.discover-star-player .discover-star-country {
+    margin: 0 0 .35rem;
+    color: #c1d4df;
+    font-size: .88rem;
+    font-weight: 700;
+}
+
+.discover-star-player h3 {
+    margin: 0 0 .55rem;
+    padding: 0;
+    color: #fff;
+    font-size: clamp(1.5rem, 3.55vw, 2.55rem);
+    overflow-wrap: anywhere;
+}
+
+.discover-star-player p {
+    max-width: 33rem;
+    margin: 0;
+    color: #d4e0e8;
+    font-size: .94rem;
+    line-height: 1.52;
+}
+
+.discover-star-score {
+    display: grid;
+    gap: .9rem;
+    min-width: 0;
+    padding: clamp(.9rem, 2vw, 1.2rem);
+    border: 1px solid #ffffff29;
+    border-radius: .9rem;
+    background: #e7f6ff0b;
+}
+
+.discover-star-row > div:first-child,
+.discover-star-change {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .2rem .7rem;
+}
+
+.discover-star-row > div:first-child span,
+.discover-star-change span { color: #e0eaf0; font-size: .86rem; font-weight: 650; }
+
+.discover-star-row strong,
+.discover-star-change strong {
+    color: #fff;
+    font-size: clamp(1.05rem, 2.4vw, 1.3rem);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.discover-star-track {
+    height: .44rem;
+    margin: .32rem 0 .28rem;
+    overflow: hidden;
+    border-radius: 1rem;
+    background: #e6f3ff25;
+}
+
+.discover-star-track span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: #9fc8dd;
+}
+
+.discover-star-after .discover-star-track span { background: #e0edf1; }
+
+.discover-star-row small { color: #c1d0dc; font-size: .79rem; }
+
+.discover-star-change {
+    margin: .08rem 0 0;
+    padding-top: .6rem;
+    border-top: 1px solid #ffffff2b;
+}
+
+.discover-star-change strong { color: var(--atp-lime, #c5ec86); }
+
+.st-key-discover-star .st-key-discover_country_dna button {
+    min-height: 2.6rem;
+    padding: .52rem 1rem;
+    border: 1px solid transparent;
+    border-radius: .65rem;
+    color: #102238;
+    background: var(--atp-lime, #c5ec86);
+    font-weight: 750;
+    transition: background-color .16s ease;
+}
+
+.st-key-discover-star .st-key-discover_country_dna button p { color: inherit; }
+.st-key-discover-star .st-key-discover_country_dna button:hover { background: #d8f5a7; }
+.st-key-discover-star .st-key-discover_country_dna button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
+}
+
+@media (max-width: 900px) {
+    .discover-court { bottom: -5%; width: 45%; opacity: .54; }
+    .st-key-discover-metrics [data-testid="stHorizontalBlock"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 650px) {
+    .discover-hero { min-height: 0; border-radius: 1rem; }
+    .discover-court { right: -11%; bottom: -14%; width: 66%; opacity: .4; }
+    .discover-findings { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+    .discover-evidence, .discover-star-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .st-key-discover-star .st-key-discover_country_dna button { transition: none; }
+}

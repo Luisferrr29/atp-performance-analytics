@@ -53,7 +53,7 @@ def test_findings_conclusion_summarizes_supported_direction_changes(surface_grou
 def test_discover_filter_defaults_and_rerun():
     app = AppTest.from_string("""
 from analytics import normalize, summarize
-from research_ui import discover
+from discover_ui import discover
 
 players = normalize(
     [(1, "Player 1", "AAA", 1, "Clay", 8, 2), (2, "Player 2", "BBB", 2, "Clay", 2, 8)],
@@ -65,11 +65,11 @@ discover(players, summarize(players, ["country", "surface"]))
     assert not app.exception
     assert app.number_input(key="discover_min_players").value == 3
     assert app.number_input(key="discover_min_outcomes").value == 30
-    assert "What Can We Actually Conclude?" in [item.value for item in app.header]
+    assert "What Does the Evidence Actually Suggest?" in [item.value for item in app.header]
     assert "No finding qualifies" in app.info[0].value
 
     app.number_input(key="discover_min_players").set_value(1)
     app.number_input(key="discover_min_outcomes").set_value(10).run()
     assert not app.exception
     assert not app.info
-    assert any("2 country–surface groups" in item.value for item in app.markdown)
+    assert any("2 country–surface groups" in item.proto.body for item in app.get("html"))

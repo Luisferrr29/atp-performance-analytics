@@ -1,4 +1,7 @@
-"""Country profiles and one-player exclusion experiments."""
+"""National surface profiles and one-player exclusion experiments."""
+
+from html import escape
+from pathlib import Path
 
 import altair as alt
 import pandas as pd
@@ -17,62 +20,21 @@ from research_ui import SURFACE_COLORS, flat_table, gap_text, rate_text, show_at
 from star_impact import star_player_impact
 from ui_components import sample_inputs
 
-
-IMPACT_STYLES = """
-<style>
-.st-key-star-impact {
-    background: linear-gradient(145deg, #eef3ee, #fffefa 65%);
-    border-color: #cfdbd4;
-}
-.impact-metrics {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: .65rem;
-}
-.impact-metrics > div {
-    min-width: 0;
-    background: #fffefa;
-    border: 1px solid #d9e2dc;
-    border-radius: .65rem;
-    padding: .8rem;
-}
-.impact-metrics span, .impact-metrics small {
-    display: block;
-    color: #3d5365;
-    font-size: .78rem;
-    line-height: 1.35;
-}
-.impact-metrics span { font-weight: 650; }
-.impact-metrics strong {
-    display: block;
-    color: #14283d;
-    font-size: clamp(1.15rem, 3vw, 1.75rem);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.25;
-    margin: .25rem 0;
-}
-@media (max-width: 760px) {
-    .impact-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-</style>
-"""
-
+STYLES = Path(__file__).resolve().parent / "assets" / "country-dna.css"
 RATE_AXIS = alt.Axis(values=[0, .25, .5, .75, 1], format="%")
 RATE_SCALE = alt.Scale(domain=[0, 1], nice=False)
+BEFORE_COLOR = "#193650"
+AFTER_COLOR = "#238874"
 
 
 def country_dna(players, nationalities):
-    st.header("Country DNA")
-    st.caption("Explore a country's surface profile and how much its record depends on one player.")
+    st.html(STYLES)
     countries = sorted(players["country"].unique(), key=lambda code: (country_name(code), code))
-    country = st.selectbox(
-        "Country", countries,
-        format_func=country_label,
-        key="dna_country",
-    )
-    name = country_name(country)
-    with st.expander("Sample requirements"):
+    selector, filters = st.columns([3, 2], vertical_alignment="bottom")
+    country = selector.selectbox("Country", countries, format_func=country_label, key="dna_country")
+    with filters.expander("Sample requirements"):
         min_players, min_outcomes = sample_inputs("dna")
+
     country_rows = players.loc[players["country"].eq(country)]
     total = outcome_summary(country_rows, "country").iloc[0]
     data, mismatch = country_surface_results(players, nationalities)
@@ -80,25 +42,18 @@ def country_dna(players, nationalities):
     if mismatch:
         st.warning("The nationality view totals differ from the player view. This profile uses verified player outcomes.")
 
-    with st.container(key="cohort-metrics"):
-        columns = st.columns(4)
-        for column, (title, value) in zip(columns, [
-            ("Active players", total["active_players"]), ("Outcomes", total["played"]),
-            ("Wins", total["wins"]), ("Losses", total["losses"]),
-        ]):
-            column.metric(title, int(value), border=True)
-
-    with st.container(border=True):
-        st.subheader(f"{name} surface fingerprint")
+    name = country_name(country)
+    _profile(name, country, country_rows["player_id"].nunique(), total, data)
+    st.header(f"{name} surface fingerprint")
+    _fingerprint(data)
+    _surface_summary(data)
+    with st.expander("Explore surface benchmarks and counts"):
         fingerprint_chart(data, name)
-        _surface_summary(data)
-        with st.expander("Inspect all four surfaces"):
-            show_atlas_table(data)
+        show_atlas_table(data)
 
     _star_impact(country_rows, country, min_players, min_outcomes)
 
     with st.expander("Highest-ranked cohort players"):
-        st.caption("Ordered by January 6 ATP rank. Outcomes combine all four surfaces.")
         top = outcome_summary(country_rows, ["rank", "player"]).sort_values("rank").head(8)
         flat_table(top, {
             "rank": "Jan 6 rank", "player": "Player", "wins": "Wins",
@@ -106,23 +61,76 @@ def country_dna(players, nationalities):
         }, rates=["win_rate"])
 
 
+def _profile(name, country, count, total, frame):
+    eligible = frame.loc[frame["sample"].eq("Meets minimum")]
+    if eligible.empty:
+        pattern = "No surface currently meets both sample minimums."
+    elif len(eligible) == 1:
+        pattern = f"{eligible['surface'].iat[0]} is the only surface that meets both sample minimums."
+    else:
+        highest = eligible["win_rate"].max()
+        leading = ", ".join(eligible.loc[eligible["win_rate"].eq(highest), "surface"])
+        pattern = f"Highest observed win rate among qualifying surfaces · {leading} at {rate_text(highest)}."
+    st.html(f"""
+      <section class="dna-profile" aria-labelledby="dna-title">
+        <div>
+          <h1 class="dna-title" id="dna-title"><span class="dna-kicker">Country DNA</span>{escape(name)}</h1>
+          <span class="dna-country-code" aria-label="Nationality code {escape(country)}">{escape(country)}</span>
+          <p class="dna-pattern">{escape(pattern)}</p>
+        </div>
+        <dl class="dna-overview">
+          <div><dt>Cohort players</dt><dd>{count:,}</dd>
+            <dd class="dna-metric-detail">{total['active_players']:,} with outcomes</dd></div>
+          <div><dt>Win percentage</dt><dd>{rate_text(total['win_rate'])}</dd>
+            <dd class="dna-metric-detail">{total['wins']:,} wins · {total['losses']:,} losses</dd></div>
+          <div><dt>Player outcomes</dt><dd>{total['played']:,}</dd>
+            <dd class="dna-metric-detail">Across all four surfaces</dd></div>
+        </dl>
+      </section>
+    """)
+
+
+def _meter(rate, benchmark=None):
+    width = f"{rate:.1%}" if pd.notna(rate) else "0%"
+    tick = (
+        f'<span class="dna-meter-benchmark" style="--dna-reference:{benchmark:.1%}"></span>'
+        if pd.notna(benchmark) else ""
+    )
+    return f'<div class="dna-meter" aria-hidden="true"><span class="dna-meter-fill" style="--dna-rate:{width}"></span>{tick}</div>'
+
+
+def _fingerprint(frame):
+    cards = []
+    for row in frame.itertuples(index=False):
+        label = f"{gap_text(row.advantage_pp)} vs cohort" if pd.notna(row.advantage_pp) else "Cohort gap unavailable"
+        status = (
+            f'<small class="dna-sample-status">{escape(row.sample)}</small>'
+            if row.sample != "Meets minimum" else ""
+        )
+        cards.append(f"""
+          <article class="dna-surface-card" data-sample="{escape(row.sample)}" style="--dna-surface:{SURFACE_COLORS[row.surface]}">
+            <h3 class="dna-surface-name">{escape(row.surface)}</h3>
+            <strong class="dna-rate" aria-label="Win percentage {rate_text(row.win_rate)}">{rate_text(row.win_rate)}</strong>
+            {_meter(row.win_rate, row.cohort_rate)}
+            <small class="dna-gap">{label}</small>
+            <small>{row.active_players:,} active · {row.played:,} outcomes</small>
+            {status}
+          </article>
+        """)
+    st.html(f'<div class="dna-fingerprint">{"".join(cards)}</div>')
+    st.caption("Navy markers show the cohort win rate on each surface.")
+
+
 def _surface_summary(data):
     supported = data.loc[data["sample"].eq("Meets minimum")]
-    specialization = specialization_range(data)
-    if specialization is None:
-        st.info("At least two surfaces must meet both minimums to describe strongest, weakest, and specialization.")
-        return
-
-    highest, lowest = supported["win_rate"].max(), supported["win_rate"].min()
-    if highest == lowest:
-        st.write(f"The {len(supported)} qualifying surfaces share a {rate_text(highest)} win rate.")
-    else:
-        best = ", ".join(supported.loc[supported["win_rate"].eq(highest), "surface"])
-        worst = ", ".join(supported.loc[supported["win_rate"].eq(lowest), "surface"])
-        st.write(f"**Strongest observed** · {best} ({rate_text(highest)})  |  **Weakest observed** · {worst} ({rate_text(lowest)})")
-    st.caption(
-        f"Specialization spread · {specialization:.1f} pp. This is the range of cohort-relative advantages across qualifying surfaces."
-    )
+    spread = specialization_range(data)
+    if spread is not None:
+        lowest, highest = supported["win_rate"].min(), supported["win_rate"].max()
+        low = ", ".join(supported.loc[supported["win_rate"].eq(lowest), "surface"])
+        least_successful = f"Lowest qualifying rate · {low}, {rate_text(lowest)}. " if highest != lowest else ""
+        st.caption(
+            f"{least_successful}Specialization spread · {spread:.1f} pp across qualifying cohort-relative advantages."
+        )
 
 
 def fingerprint_chart(frame, name):
@@ -159,37 +167,35 @@ def fingerprint_chart(frame, name):
         ],
     )
     zero_rates = bars.transform_filter("datum.played > 0 && datum.win_rate === 0").mark_circle(size=55)
-    benchmark = base.mark_tick(color="#14283d", thickness=2, size=23).encode(
+    benchmark = base.mark_tick(color="#102238", thickness=2, size=23).encode(
         x=alt.X("cohort_rate:Q", scale=RATE_SCALE, axis=RATE_AXIS),
     )
     labels = base.transform_filter("datum.played === 0").mark_text(
-        align="left", dx=7, color="#495a6d",
+        align="left", dx=7, color="#526578",
     ).encode(x=alt.datum(0), text=alt.value("N/A"))
-    chart = (bars + zero_rates + benchmark + labels).properties(height=212)
-    st.altair_chart(chart, width="stretch")
-    st.caption("Navy ticks mark the cohort win rate. Pale bars indicate results below the sample minimums.")
+    st.altair_chart((bars + zero_rates + benchmark + labels).properties(height=212), width="stretch")
 
 
 def _star_impact(country_rows, country, min_players, min_outcomes):
-    st.html(IMPACT_STYLES)
     with st.container(border=True, key="star-impact"):
-        st.subheader("Star Player Impact")
-        st.caption("Compare the observed country record with the selected player's outcomes removed.")
+        st.header("Star Player Impact")
         roster = summarize(country_rows, ["player_id", "player", "rank"]).sort_values(
             ["wins", "rank"], ascending=[False, True]
         )
-        labels = {row.player_id: f"{row.player} · #{row.rank}" for row in roster.itertuples(index=False)}
-        player_id = st.selectbox(
-            "Player to leave out", list(labels), format_func=labels.__getitem__, key="dna_star_player",
-        )
+        labels = {row.player_id: f"{row.player} · ATP #{row.rank}" for row in roster.itertuples(index=False)}
+        player_id = st.selectbox("Player to leave out", list(labels), format_func=labels.__getitem__, key="dna_star_player")
         summary, surfaces = star_player_impact(
             country_rows, country, player_id, min_players=min_players, min_outcomes=min_outcomes,
         )
-        _impact_metrics(summary)
+        player = roster.loc[roster["player_id"].eq(player_id), "player"].iat[0]
+        _impact_metrics(summary, player)
+        player_unit = "player" if min_players == 1 else "players"
+        outcome_unit = "outcome" if min_outcomes == 1 else "outcomes"
         st.caption(
-            "Win share divides the player's wins by all country wins. "
-            f"The adjusted rate requires {min_players:,} active players and {min_outcomes:,} outcomes."
+            f"Adjusted rates require at least {min_players:,} active {player_unit} and {min_outcomes:,} {outcome_unit}. "
+            "The difference describes how the country’s observed record changes when those outcomes are removed."
         )
+        st.markdown("**Surface-by-surface changes**")
         _impact_chart(surfaces)
         with st.expander("Inspect before-and-after surface counts"):
             flat_table(surfaces, {
@@ -200,56 +206,82 @@ def _star_impact(country_rows, country, min_players, min_outcomes):
             }, rates=["before_win_rate", "after_win_rate"], gaps=["change_pp"])
 
 
-def _impact_metrics(summary):
-    def counts(prefix):
-        return (
-            f"{summary[f'{prefix}_active_players']:,} active · "
-            f"{summary[f'{prefix}_played']:,} outcomes"
-        )
+def _impact_metrics(summary, player):
+    def scenario(prefix, label, css_class=""):
+        rate = summary[f"{prefix}_win_rate"]
+        return f"""
+          <div class="dna-impact-scenario {css_class}">
+            <span class="dna-scenario-label">{escape(label)}</span>
+            <strong class="dna-impact-value">{rate_text(rate)}</strong>
+            {_meter(rate)}
+            <small>{summary[f'{prefix}_active_players']:,} active · {summary[f'{prefix}_played']:,} outcomes</small>
+            <small>{escape(summary[f'{prefix}_sample'])}</small>
+          </div>
+        """
 
     adjustment = "Adjusted minus original" if pd.notna(summary["change_pp"]) else "Comparison below minimums"
     st.html(f"""
-      <div class="impact-metrics">
-        <div><span>All players</span><strong>{rate_text(summary["before_win_rate"])}</strong>
-          <small>{counts("before")} · {summary["before_sample"]}</small></div>
-        <div><span>Without player</span><strong>{rate_text(summary["after_win_rate"])}</strong>
-          <small>{counts("after")} · {summary["after_sample"]}</small></div>
-        <div><span>Win-rate change</span><strong>{gap_text(summary["change_pp"])}</strong>
-          <small>{adjustment}</small></div>
-        <div><span>Share of country wins</span><strong>{rate_text(summary["win_share"])}</strong>
-          <small>{summary["player_wins"]:,} of {summary["before_wins"]:,} wins</small></div>
+      <div class="dna-impact-scenarios">
+        {scenario("before", "With all players")}
+        <span class="dna-impact-versus" aria-label="versus">VS</span>
+        {scenario("after", f"Without {player}", "dna-impact-adjusted")}
       </div>
+      <dl class="dna-impact-reading">
+        <div><dt>Win-rate change</dt><dd>{gap_text(summary["change_pp"])}</dd>
+          <dd class="dna-metric-detail">{adjustment}</dd></div>
+        <div><dt>Share of country victories</dt><dd>{rate_text(summary["win_share"])}</dd>
+          <dd class="dna-metric-detail">{summary["player_wins"]:,} of {summary["before_wins"]:,} wins</dd></div>
+      </dl>
     """)
 
 
 def _impact_chart(surfaces):
+    surfaces = surfaces.assign(
+        surface_label=surfaces["surface"] + "|" + surfaces["change_pp"].map(gap_text),
+        gap_label=surfaces["change_pp"].map(gap_text),
+    )
     series = pd.concat([
-        surfaces[["surface", f"{prefix}_win_rate", f"{prefix}_active_players", f"{prefix}_played", f"{prefix}_sample"]]
+        surfaces[["surface", "surface_label", "gap_label", f"{prefix}_win_rate", f"{prefix}_active_players",
+                  f"{prefix}_played", f"{prefix}_sample"]]
         .rename(columns=lambda field: field.removeprefix(f"{prefix}_"))
         .assign(scenario=label)
         for prefix, label in (("before", "All players"), ("after", "Without player"))
     ], ignore_index=True)
     series["rate_label"] = series["win_rate"].map(rate_text)
-    # Annotation for unavailable rates retains a hover target with the actual sample.
     series["plot_rate"] = series["win_rate"].fillna(0)
+    series["track_end"] = 1
+    order = ["All players", "Without player"]
     base = alt.Chart(series).encode(
-        x=alt.X("plot_rate:Q", title="Observed win percentage", scale=RATE_SCALE, axis=RATE_AXIS),
-        y=alt.Y("surface:N", sort=list(SURFACES), title=None, axis=alt.Axis(labelOverlap=False)),
-        yOffset=alt.YOffset("scenario:N"),
-        color=alt.Color(
-            "scenario:N", title=None,
-            scale=alt.Scale(domain=["All players", "Without player"], range=["#14283d", "#267963"]),
-            legend=alt.Legend(orient="bottom", columns=2),
+        y=alt.Y(
+            "surface_label:N", sort=surfaces["surface_label"].tolist(), title=None,
+            axis=alt.Axis(labelExpr="split(datum.label, '|')", labelLineHeight=15, labelOverlap=False, labelPadding=7),
         ),
+        yOffset=alt.YOffset("scenario:N", sort=order),
         tooltip=[
             alt.Tooltip("surface:N", title="Surface"), alt.Tooltip("scenario:N", title="Group"),
             alt.Tooltip("rate_label:N", title="Win percentage"), alt.Tooltip("active_players:Q", title="Active players"),
             alt.Tooltip("played:Q", title="Outcomes"), alt.Tooltip("sample:N", title="Sample"),
+            alt.Tooltip("gap_label:N", title="Win-rate change"),
         ],
     )
-    bars = base.transform_filter("isValid(datum.win_rate)").mark_bar(size=9, cornerRadiusEnd=3)
-    zero = base.transform_filter("datum.win_rate === 0").mark_circle(size=40)
-    unavailable = base.transform_filter("!isValid(datum.win_rate)").mark_text(
-        align="left", dx=5, fontSize=10,
+    tracks = base.mark_bar(size=9, cornerRadiusEnd=3, color="#eef2ef").encode(
+        x=alt.X("track_end:Q", title="Observed win percentage", scale=RATE_SCALE, axis=RATE_AXIS)
+    )
+    foreground = base.encode(
+        x=alt.X("plot_rate:Q", title="Observed win percentage", scale=RATE_SCALE, axis=RATE_AXIS),
+        color=alt.Color(
+            "scenario:N", title=None, scale=alt.Scale(domain=order, range=[BEFORE_COLOR, AFTER_COLOR]), legend=None,
+        ),
+    )
+    bars = foreground.transform_filter("isValid(datum.win_rate)").mark_bar(size=9, cornerRadiusEnd=3)
+    zero = foreground.transform_filter("datum.win_rate === 0").mark_circle(size=40)
+    unavailable = foreground.transform_filter("!isValid(datum.win_rate)").mark_text(
+        align="left", dx=5, fontSize=11,
     ).encode(text=alt.value("N/A"))
-    st.altair_chart((bars + zero + unavailable).properties(height=238), width="stretch")
+    st.html(f"""
+      <div class="dna-chart-key">
+        <span><i aria-hidden="true" style="--dna-key-color:{BEFORE_COLOR}"></i>With all players</span>
+        <span><i aria-hidden="true" style="--dna-key-color:{AFTER_COLOR}"></i>Without player</span>
+      </div>
+    """)
+    st.altair_chart((tracks + bars + zero + unavailable).properties(height=226), width="stretch")

@@ -34,7 +34,7 @@ def test_secrets_file_configuration(monkeypatch, view_data):
     app.secrets["ATP_DATABASE_URL"] = "fixture-streamlit-secret"
     app.run()
     assert not app.exception
-    assert app.metric[3].value == "66.7%"
+    assert app.metric[3].value == "15"
 
 
 def test_filters_and_pages(monkeypatch, view_data):
@@ -42,19 +42,21 @@ def test_filters_and_pages(monkeypatch, view_data):
     monkeypatch.setattr(database, "load_views", lambda _: view_data)
     app = AppTest.from_file(str(APP)).run()
     assert not app.exception
-    assert [item.value for item in app.metric] == ["3", "2", "15", "66.7%"]
+    assert [item.value for item in app.metric] == ["3", "2", "12", "15"]
     assert chart_count(app) == 1
     assert app.radio(key="navigation").options == [
         "Discover", "Surface Atlas", "Country DNA", "Player Lab",
         "Surface Comparison Lab", "Research Lab", "Methodology",
     ]
 
-    app.button[0].click().run()
+    app.sidebar.button[0].click().run()
     assert not app.exception
     app.radio(key="navigation").set_value("Country DNA").run()
     assert not app.exception
-    assert list(app.dataframe[0].value["Surface"]) == ["Clay", "Grass", "Faster Hard", "Slower Hard"]
-    assert [item.value for item in app.metric] == ["2", "11", "8", "3"]
+    evidence = app.dataframe[0].value
+    assert list(evidence["Surface"]) == ["Clay", "Grass", "Faster Hard", "Slower Hard"]
+    assert evidence["Outcomes"].sum() == 11
+    assert evidence["Wins"].sum() == 8
 
     app.radio(key="navigation").set_value("Player Lab").run()
     assert not app.exception
@@ -95,7 +97,7 @@ def test_atlas_filters_metrics_and_empty_states(monkeypatch, view_data):
     monkeypatch.setenv("ATP_DATABASE_URL", "fixture-atlas")
     monkeypatch.setattr(database, "load_views", lambda _: view_data)
     app = AppTest.from_file(str(APP)).run()
-    assert "What Do the Data Suggest?" in [item.value for item in app.header]
+    assert "The Story Behind the Numbers" in [item.value for item in app.header]
 
     app.radio(key="navigation").set_value("Surface Atlas").run()
     assert not app.exception

@@ -86,3 +86,24 @@ player_lab(normalize({ROWS!r}, {PLAYER_COLUMNS!r}, player=True))
     assert not app.exception
     assert any("Fixture Player (#8)" in item.value for item in app.markdown)
     assert not any("Fixture Player (#4)" in item.value for item in app.markdown)
+
+
+def test_player_lab_keeps_four_profiles_and_shows_weighted_peer_reference():
+    app = AppTest.from_string(f"""
+from analytics import normalize
+from player_lab_ui import player_lab
+player_lab(normalize({ROWS!r}, {PLAYER_COLUMNS!r}, player=True))
+""").run()
+    app.multiselect(key="player_selection").set_value(["1", "2", "3", "4"]).run()
+    assert not app.exception
+    assert len(app.dataframe[0].value) == 16
+    chart = app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+    assert len(chart) == 1
+    profiles = next(item.proto.body for item in app.get("html") if 'class="pl-profiles"' in item.proto.body)
+    assert profiles.count('class="pl-profile"') == 4
+
+    app.toggle(key="player_leave_one_out").set_value(True).run()
+    cards = next(item.proto.body for item in app.get("html") if 'class="pl-reference-grid"' in item.proto.body)
+    assert "Peers only · In use" in cards
+    assert "76.7%" in cards  # 23 wins from 30 country outcomes on the selected surfaces.
+    assert "68.8%" in cards  # 11 wins from the 16 outcomes after excluding player #4.

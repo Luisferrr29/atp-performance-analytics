@@ -1,5 +1,8 @@
 """Rank-stratified research and the study's documented methods."""
 
+from html import escape
+from pathlib import Path
+
 import altair as alt
 import pandas as pd
 import streamlit as st
@@ -8,9 +11,10 @@ from analytics import (
     RANK_BANDS, SURFACES, country_surface_results, filter_players, mark_samples, rank_band_evidence,
 )
 from country_names import country_label, country_name
+from design import page_intro
 from research_ui import (
     DISCOVER_MIN_OUTCOMES, DISCOVER_MIN_PLAYERS, RESEARCH_QUESTION, SURFACE_COLORS,
-    findings_conclusion, flat_table, gap_text, surface_key,
+    findings_conclusion, flat_table, gap_text, rate_text, surface_key,
 )
 from ui_components import sample_inputs
 
@@ -19,6 +23,7 @@ SOURCE_REVISION = (
     "d811e48138e2bc1802e6406bbca1164005d8ffab"
 )
 GAP_TOLERANCE = 1e-9
+STYLESHEET = Path(__file__).resolve().parent / "assets" / "research_methods.css"
 
 
 def rank_direction(evidence):
@@ -31,9 +36,9 @@ def rank_direction(evidence):
     above = gaps.gt(GAP_TOLERANCE)
     below = gaps.lt(-GAP_TOLERANCE)
     if above.any() and below.any():
-        high_bands = ", ".join(eligible.loc[above, "band"])
-        low_bands = ", ".join(eligible.loc[below, "band"])
-        return f"The direction reverses across eligible bands. The country is above the cohort in {high_bands} and below it in {low_bands}."
+        high_bands = " and ".join(eligible.loc[above, "band"])
+        low_bands = " and ".join(eligible.loc[below, "band"])
+        return f"The gap reverses across eligible bands. The country is above its benchmark in {high_bands} and below it in {low_bands}."
     if above.all() or below.all():
         direction = "above" if above.all() else "below"
         return f"The country stays {direction} the cohort benchmark in all {len(gaps)} eligible bands."
@@ -74,54 +79,59 @@ def sensitivity_summary(evidence):
 
 
 def research_lab(players):
-    st.header("Research Lab")
-    st.caption("Compare a country with the cohort within three January 6 ranking bands.")
-    selectors = st.columns(2)
-    country = selectors[0].selectbox(
-        "Country", sorted(players["country"].unique(), key=country_name),
-        format_func=country_label, key="research_country",
+    st.html(STYLESHEET)
+    page_intro(
+        "Research Lab",
+        "Compare national results within similar rankings, then see how much they depend on individual players.",
     )
-    surface = selectors[1].selectbox("Surface", SURFACES, key="research_surface")
-    with st.expander("Sample requirements"):
-        min_players, min_outcomes = sample_inputs("research")
+    with st.container(key="rank-controls"):
+        selectors = st.columns(2)
+        country = selectors[0].selectbox(
+            "Country", sorted(players["country"].unique(), key=country_name),
+            format_func=country_label, key="research_country",
+        )
+        surface = selectors[1].selectbox("Surface", SURFACES, key="research_surface")
+        with st.expander("Sample requirements"):
+            min_players, min_outcomes = sample_inputs("research")
 
     evidence = rank_band_evidence(
         players, country, surface, min_players=min_players, min_outcomes=min_outcomes,
     )
     eligible_bands = evidence["sample"].eq("Meets minimum")
     count = int(eligible_bands.sum())
-    with st.container(border=True, key="rank-evidence"):
-        st.subheader(f"{country_label(country)} on {surface}")
-        if count < 2:
-            st.info(rank_direction(evidence))
-        else:
-            st.markdown(f"**Direction across ranks.** {rank_direction(evidence)}")
-        st.markdown(f"**Player sensitivity.** {sensitivity_summary(evidence)}")
-        st.caption(
-            f"{count} of {len(RANK_BANDS)} bands meet the minimum of {min_players} active players "
-            f"and {min_outcomes} outcomes. Each comparison uses the same surface and rank band."
-        )
+    show_rank_story(evidence, country, surface, count)
+    if count < 2:
+        st.info(rank_direction(evidence))
 
-    if count:
-        rank_chart(evidence.loc[eligible_bands], surface)
-    flat_table(evidence, {
-        "band": "January 6 rank band", "active_players": "Country players", "played": "Country outcomes",
-        "cohort_outcomes": "Cohort outcomes", "win_rate": "Country win %", "cohort_rate": "Cohort win %",
-        "advantage_pp": "Advantage", "sensitivity_low": "Sensitivity low",
-        "sensitivity_high": "Sensitivity high", "sample": "Sample",
-    }, rates=["win_rate", "cohort_rate"], gaps=["advantage_pp", "sensitivity_low", "sensitivity_high"])
+    with st.container(key="rank-chart"):
+        st.subheader("Win-rate gaps by rank")
+        st.caption("Compare each country rate with the cohort rate for the same surface and ranking band.")
+        if count:
+            rank_chart(evidence.loc[eligible_bands], surface)
+        show_rank_cards(evidence)
+        st.caption(f"A band qualifies with at least {min_players} active players and {min_outcomes} outcomes.")
 
-    with st.expander("How to interpret these comparisons"):
+    st.html("""
+        <aside class="editorial-limits" aria-label="How far this evidence goes">
+            <h3>How far this evidence goes</h3>
+            <p>Ranking bands narrow the comparison. Tournament coverage, opponents, and differences
+            between players inside each band can still influence the observed gaps.</p>
+            <p>Sensitivity tests show how the result changes when individual players are removed.
+            Statistical confidence would require a separate model for sampling uncertainty.</p>
+        </aside>
+    """)
+
+    with st.expander("Inspect rank-band data and benchmarks"):
+        flat_table(evidence, {
+            "band": "January 6 rank band", "active_players": "Country players", "played": "Country outcomes",
+            "cohort_outcomes": "Cohort outcomes", "win_rate": "Country win %", "cohort_rate": "Cohort win %",
+            "advantage_pp": "Advantage", "sensitivity_low": "Sensitivity low",
+            "sensitivity_high": "Sensitivity high", "sample": "Sample",
+        }, rates=["win_rate", "cohort_rate"], gaps=["advantage_pp", "sensitivity_low", "sensitivity_high"])
         st.markdown(
-            "The benchmark includes all cohort outcomes within the selected surface and rank band, including this "
-            "country's outcomes. Rank stratification narrows the ranking comparison. Tournament selection, opponents, "
-            "and player mix can still contribute to the observed gaps."
-        )
-        st.markdown(
-            "**Sensitivity ranges measure dependence on individual players.** For each focal-country player in turn, "
-            "the calculation removes that player's outcomes from both the country and cohort rates. A range requires "
-            "at least three active country players and the outcome minimum after every removal. A confidence interval "
-            "would address sampling uncertainty under a statistical model. These ranges answer a different question."
+            "The benchmark includes all cohort outcomes in the selected surface and ranking band, including "
+            "the selected country's. Each sensitivity estimate removes one focal-country player from both rates. "
+            "A range requires at least three active country players and enough outcomes after every removal."
         )
 
     with st.expander("Inspect players behind a rank band"):
@@ -138,6 +148,52 @@ def research_lab(players):
             }, rates=["win_rate"])
 
 
+def show_rank_story(evidence, country, surface, count):
+    if count >= 2:
+        pattern = rank_direction(evidence)
+    elif count == 1:
+        band = evidence.loc[evidence["sample"].eq("Meets minimum"), "band"].iloc[0]
+        pattern = f"Only {band} meets both sample minimums."
+    else:
+        pattern = "No ranking bands meet both sample minimums."
+    sensitivity = sensitivity_summary(evidence)
+    st.html(f"""
+        <div class="rank-story" style="--rank-surface:{SURFACE_COLORS[surface]}">
+            <section class="rank-story-main" aria-label="Main observed pattern">
+                <p class="editorial-kicker">Main observed pattern</p>
+                <h2>{escape(country_name(country))} on {escape(surface)}</h2>
+                <p>{escape(pattern)}</p>
+            </section>
+            <section class="rank-story-sensitivity" aria-label="Player sensitivity">
+                <p class="editorial-kicker">Player sensitivity</p>
+                <h3>Would removing one player change the result?</h3>
+                <p>{escape(sensitivity)}</p>
+                <strong>{count} of {len(RANK_BANDS)} bands meet minimums</strong>
+            </section>
+        </div>
+    """)
+
+
+def show_rank_cards(evidence):
+    cards = []
+    for point in evidence.itertuples(index=False):
+        eligible = point.sample == "Meets minimum"
+        value = gap_text(point.advantage_pp) if eligible else point.sample
+        benchmarks = (
+            f"{rate_text(point.win_rate)} country · {rate_text(point.cohort_rate)} cohort"
+            if eligible else f"{rate_text(point.win_rate)} observed win rate"
+        )
+        cards.append(f"""
+            <li class="rank-band-card" data-qualified="{str(eligible).lower()}">
+                <h4>{escape(point.band)}</h4>
+                <strong>{escape(value)}</strong>
+                <span>{point.active_players:,} players · {point.played:,} outcomes</span>
+                <span>{benchmarks}</span>
+            </li>
+        """)
+    st.html(f'<ul class="rank-band-grid" aria-label="Evidence by ranking band">{"".join(cards)}</ul>')
+
+
 def rank_chart(frame, surface):
     data = frame.assign(
         gap_label=frame["advantage_pp"].map(gap_text),
@@ -148,12 +204,13 @@ def rank_chart(frame, surface):
     extent = min(100, max(5, spread * 1.18))
     scale = alt.Scale(domain=[-extent, extent], nice=False)
     axis = alt.Axis(
-        title="Advantage (percentage points)", tickCount=5, grid=True,
-        labelColor="#40566c", titleColor="#14283d", gridColor="#e7ebef", domain=False,
+        title="Advantage (pp)", tickCount=5, grid=True, labelFontSize=11, titleFontSize=12,
+        labelColor="#47596A", titleColor="#17283A", gridColor="#E7EBED", domain=False,
     )
     base = alt.Chart(data).encode(
         y=alt.Y("band:N", title=None, scale=alt.Scale(domain=list(RANK_BANDS)),
-                axis=alt.Axis(ticks=False, domain=False, labelPadding=8, labelColor="#40566c")),
+                axis=alt.Axis(ticks=False, domain=False, labelPadding=8, labelLimit=84,
+                              labelFontSize=11, labelColor="#47596A")),
         tooltip=[
             alt.Tooltip("band:N", title="Rank band"), alt.Tooltip("gap_label:N", title="Observed advantage"),
             alt.Tooltip("active_players:Q", title="Active country players"),
@@ -166,16 +223,16 @@ def rank_chart(frame, surface):
         x=alt.X("advantage_pp:Q", scale=scale, axis=axis),
     )
     intervals = base.transform_filter("isValid(datum.sensitivity_low)").mark_rule(
-        color="#6f8294", strokeWidth=4, opacity=0.85, strokeCap="round",
+        color="#68798A", strokeWidth=5, opacity=0.72, strokeCap="round",
     ).encode(x=alt.X("sensitivity_low:Q", scale=scale, axis=axis), x2="sensitivity_high:Q")
     zero = alt.Chart(pd.DataFrame({"zero": [0]})).mark_rule(
-        color="#435b71", strokeDash=[4, 4], strokeWidth=1.25,
+        color="#193650", strokeDash=[4, 4], strokeWidth=1.25,
     ).encode(x=alt.X("zero:Q", scale=scale, axis=axis))
-    chart = (zero + intervals + points).properties(height=145).configure_view(stroke=None)
+    chart = (zero + intervals + points).properties(height=153).configure_view(stroke=None)
     st.altair_chart(chart, width="stretch")
     st.caption(
-        "Points show observed gaps. Lines show sensitivity to dropping one player. "
-        "Confidence intervals would require a separate model for sampling uncertainty."
+        "Points show observed gaps. Lines show the range after dropping one player at a time. "
+        "Confidence intervals answer a separate question about sampling uncertainty."
     )
 
 
@@ -191,75 +248,127 @@ def study_observations(players, nationalities):
 
 
 def methodology(players=None, nationalities=None):
-    st.header("Methodology and data sources")
-    st.markdown(f"**Research question.** {RESEARCH_QUESTION} The study examines whether such gaps vary by surface and persist within similar baseline ranking bands.")
-
-    with st.container(border=True, key="research-conclusion"):
-        st.subheader("Research Conclusion")
-        st.write(study_observations(players, nationalities))
-        st.markdown(
-            "**Player concentration.** Players with many outcomes can have a large influence on the pooled country "
-            "rate. Star Player Impact shows how that rate changes when one player is removed. A player's share of "
-            "wins describes their contribution to the numerator, while the rate change reflects both wins and outcomes.\n\n"
-            "**Baseline ranking.** Countries have different distributions of baseline rankings. Within-band "
-            "comparisons narrow that difference. Other differences can persist inside each band.\n\n"
-            "**Interpretation.** The results describe associations in a selected tournament sample. Unequal sample "
-            "sizes and tournament coverage limit comparisons. Nationality is the code recorded in the study. "
-            "Birthplace, upbringing, and training location require separate evidence. Causal claims require a different research design."
-        )
-
-    population, counting = st.columns(2)
-    with population:
-        with st.container(border=True):
-            st.subheader("Study population")
-            st.markdown(
-                "The study covers 1,076 match records across 12 selected ATP tournaments and "
-                "214 participants. The analytical cohort is the ATP Top 100 as of January 6, 2025."
-            )
-    with counting:
-        with st.container(border=True):
-            st.subheader("Counting outcomes")
-            st.markdown(
-                "Each eligible player contributes a win or a loss per played match. A match between two "
-                "cohort players contributes two outcomes. Matches against other players are included and walkovers are excluded."
-            )
-
-    st.subheader("Surface classification")
-    surface_key()
-    st.markdown(
-        "**Faster Hard** and **Slower Hard** are two project-defined strata of hard-court events. The app reads "
-        "the stored `surface_category` value in the PostgreSQL views. Clay and Grass are retained as separate "
-        "categories. The documented materials do not specify tournament assignments, speed measurements, or "
-        "a numerical cutoff for the hard-court split."
+    st.html(STYLESHEET)
+    page_intro(
+        "Methodology and data sources",
+        "Follow the study from the January 6 ranking snapshot to the limits of its conclusions.",
     )
+
+    st.html(f"""
+        <section class="method-question" aria-labelledby="method-question-heading">
+            <p class="editorial-kicker">Research question</p>
+            <h2 id="method-question-heading">{escape(RESEARCH_QUESTION)}</h2>
+            <p>The study examines whether gaps vary by surface and persist within similar baseline ranking bands.</p>
+        </section>
+    """)
 
     st.subheader("Data sources")
-    st.markdown(
-        "The study uses the January 6 ranking snapshot and selected tournament results. The repository documents "
-        "the study inputs and view schema. Public links to the underlying ranking export and raw match records "
-        f"are unavailable in those materials. [Study documentation]({SOURCE_REVISION}/README.md)."
-    )
-    st.markdown(
-        "The application reads the project's Supabase views in a read-only PostgreSQL transaction "
-        "and caches the results for five minutes. It reconciles country counts against the player view and "
-        "recomputes them from player rows when the aggregates differ or a rank filter is applied. "
-        f"[View the read-only query definitions]({SOURCE_REVISION}/database.py#L8-L21)."
-    )
-    st.markdown(
-        "- `public.atp_top100_surface_stats` supplies player IDs, baseline ranks, country codes, wins, and losses by surface.\n"
-        "- `public.atp_nationality_surface_stats` supplies country wins and losses by surface."
+    st.html(f"""
+        <div class="method-source-grid">
+            <article class="method-card">
+                <h3>Ranking and match records</h3>
+                <p>The study combines the January 6 ranking snapshot with results from selected tournaments.
+                The repository documents the input scope. Links to the raw ranking and match exports are unavailable
+                in those materials.</p>
+                <a href="{SOURCE_REVISION}/README.md" target="_blank" rel="noopener noreferrer">Study documentation</a>
+            </article>
+            <article class="method-card">
+                <h3>PostgreSQL views</h3>
+                <p>The app reads player and country totals by surface from the project's two Supabase views.
+                The committed queries describe the exact fields used.</p>
+                <a href="{SOURCE_REVISION}/database.py#L8-L21" target="_blank" rel="noopener noreferrer">Read-only query definitions</a>
+            </article>
+        </div>
+    """)
+
+    st.subheader("Fixed cohort")
+    st.html("""
+        <section class="method-cohort">
+            <p class="method-date"><strong>January 6, 2025</strong><span>Ranking snapshot</span></p>
+            <p><strong>100</strong><span>ATP cohort places</span></p>
+            <p><strong>12</strong><span>Selected tournaments</span></p>
+            <p><strong>1,076</strong><span>Distinct match records</span></p>
+            <p><strong>214</strong><span>Tournament participants</span></p>
+        </section>
+    """)
+    st.caption(
+        "The first 100 players in the ranking snapshot define the cohort. Each played match can contribute one "
+        "outcome per cohort player. Matches against other players are included and walkovers are excluded."
     )
 
+    st.subheader("Data engineering")
+    st.html("""
+        <ol class="method-flow" aria-label="How study data becomes on-screen evidence">
+            <li><h3>Fix the cohort</h3><p>Use the January 6 ranking and selected match results.</p></li>
+            <li><h3>Summarize outcomes</h3><p>Separate wins and losses by player, country, and surface.</p></li>
+            <li><h3>Read the views</h3><p>Load both aggregates together in a read-only transaction.</p></li>
+            <li><h3>Compare rates</h3><p>Apply the selected sample and calculate weighted comparisons.</p></li>
+        </ol>
+    """)
+    surface_key()
+    st.caption(
+        "Faster Hard and Slower Hard are project-defined categories taken from the stored surface labels. The "
+        "documented materials do not specify tournament assignments, speed measurements, or a numerical cutoff."
+    )
+    with st.expander("View fields and validation"):
+        st.markdown(
+            "- `public.atp_top100_surface_stats` supplies player IDs, baseline ranks, country codes, wins, and losses by surface.\n"
+            "- `public.atp_nationality_surface_stats` supplies country wins and losses by surface."
+        )
+        st.write(
+            "Country totals are checked against the player view and recomputed from player rows if they differ "
+            "or a rank filter is active. Query results are cached for five minutes."
+        )
+
+    st.subheader("Statistical measures")
+    st.html("""
+        <div class="method-measure-grid">
+            <article class="method-card">
+                <h3>Win percentage</h3>
+                <p>Total wins divided by total wins and losses. Pool outcomes before calculating group rates.</p>
+            </article>
+            <article class="method-card">
+                <h3>Surface advantage</h3>
+                <p>The gap from the same-surface cohort rate in percentage points, within the same rank scope.</p>
+            </article>
+            <article class="method-card">
+                <h3>Player sensitivity</h3>
+                <p>Repeat the comparison after removing each player in turn and report the range of resulting gaps.</p>
+            </article>
+        </div>
+    """)
     with st.expander("Measures and sample safeguards"):
         st.markdown(
-            "- **Win percentage** divides total wins by wins plus losses. A group with no outcomes shows N/A.\n"
-            "- **Surface advantage** is the group rate minus the weighted cohort rate for the same surface "
-            "and rank scope, in percentage points. The cohort includes the focal group.\n"
-            "- **Active players** counts distinct players with at least one outcome in the group. "
-            f"Discover defaults to {DISCOVER_MIN_PLAYERS} players and {DISCOVER_MIN_OUTCOMES} outcomes per finding. "
-            "Filters and thresholds govern which comparisons are highlighted.\n"
+            "- **Zero outcomes** produce N/A. An active player has at least one outcome in the selected group. "
+            f"Discover defaults to {DISCOVER_MIN_PLAYERS} active players and {DISCOVER_MIN_OUTCOMES} outcomes per finding.\n"
+            "- **Cohort benchmark** includes the focal group. In Research Lab, each removal excludes that "
+            "player's outcomes from both the focal country and benchmark.\n"
+            "- **Win share** divides the selected player's wins by the country's original total wins. The rate "
+            "change subtracts the original win percentage from the rate after removal.\n"
             "- **Specialization spread** is the highest minus lowest surface advantage across at least two eligible surfaces.\n"
-            "- **Sensitivity range** recomputes a descriptive gap after each one-player removal. It measures "
-            "dependence on particular players. A statistical confidence interval would address sampling uncertainty. "
-            "Repeated outcomes from a player and opposing outcomes from the same match can be dependent."
+            "- **Confidence intervals** address sampling uncertainty under statistical assumptions. Here the "
+            "sensitivity range shows how the result changes when an observed player is left out."
+        )
+
+    st.subheader("Limitations")
+    st.html("""
+        <section class="editorial-limits method-limitations">
+            <ul>
+                <li><strong>Unequal samples and tournament coverage.</strong> Participation, opponents, and the
+                selected events can affect country comparisons. Rankings can still vary within a band.</li>
+                <li><strong>Related outcomes.</strong> A player can contribute several results and two results
+                can come from the same match. The aggregate views cannot separate those dependencies.</li>
+                <li><strong>Nationality and causality.</strong> The recorded country code cannot establish birthplace,
+                upbringing, or training location. Causal claims would require a different study design.</li>
+            </ul>
+        </section>
+    """)
+
+    with st.container(key="method-conclusion"):
+        st.subheader("Research Conclusion")
+        st.write(study_observations(players, nationalities))
+        st.write(
+            "The results describe associations in the selected events. Rank-band comparisons help assess whether a "
+            "gap persists among similarly ranked players. Star Player Impact shows how one player can affect a "
+            "country's pooled rate. That rate change depends on wins and total outcomes."
         )

@@ -61,9 +61,14 @@ def test_offline_methodology_discloses_unverified_classification_details():
         "from research_methods import methodology\nmethodology()\n"
     ).run()
     assert not app.exception
-    assert "Research Conclusion" in [item.value for item in app.subheader]
-    assert any("numerical cutoff" in item.value for item in app.markdown)
-    assert any("read-only query definitions" in item.value for item in app.markdown)
+    assert [item.value for item in app.subheader] == [
+        "Data sources", "Fixed cohort", "Data engineering", "Statistical measures", "Limitations", "Research Conclusion",
+    ]
+    assert any("numerical cutoff" in item.value for item in app.caption)
+    editorial_html = "\n".join(element.proto.body for element in app.get("html"))
+    assert "Research question" in editorial_html
+    assert "Read-only query definitions" in editorial_html
+    assert "Causal claims" in editorial_html
 
 
 def test_rank_panel_renders_a_chart_and_preserves_within_band_samples():
@@ -86,3 +91,6 @@ research_lab(normalize(rows, fields, player=True))
     assert app.dataframe[0].value.loc[0, "Country outcomes"] == 30
     assert app.dataframe[0].value.loc[0, "Cohort outcomes"] == 40
     assert any("Confidence intervals" in item.value for item in app.caption)
+    editorial_html = "\n".join(element.proto.body for element in app.get("html"))
+    assert "Would removing one player change the result?" in editorial_html
+    assert "1 of 3 bands meet minimums" in editorial_html

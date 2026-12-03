@@ -10,9 +10,11 @@ from analytics import DataContractError
 from comparison_ui import comparison_lab
 from country_dna_ui import country_dna
 from database import load_views
+from design import brand, navigation_labels
+from discover_ui import discover, research_hero
 from player_lab_ui import player_lab
 from research_methods import methodology, research_lab
-from research_ui import brand, discover, research_hero, surface_atlas
+from research_ui import surface_atlas
 
 st.set_page_config(
     page_title="ATP Surface Intelligence", page_icon="🎾",
@@ -51,7 +53,12 @@ def database_url():
 
 def main():
     brand()
-    page = st.radio("Dashboard page", NAVIGATION, horizontal=True, label_visibility="collapsed", key="navigation", width="stretch")
+    with st.container(key="product-nav"):
+        navigation_labels()
+        page = st.radio(
+            "Dashboard page", NAVIGATION, horizontal=True,
+            label_visibility="collapsed", key="navigation", width="stretch",
+        )
     if page == "Discover":
         research_hero()
 
