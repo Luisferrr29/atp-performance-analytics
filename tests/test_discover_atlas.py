@@ -72,4 +72,7 @@ discover(players, summarize(players, ["country", "surface"]))
     app.number_input(key="discover_min_outcomes").set_value(10).run()
     assert not app.exception
     assert not app.info
-    assert any("2 country–surface groups" in item.proto.body for item in app.get("html"))
+    html = "".join(item.proto.body for item in app.get("html"))
+    assert "2 country–surface groups" in html
+    assert html.count("Below Discover’s default minimums") == 2
+    assert html.count("across 20 outcomes") == 2

@@ -1,9 +1,10 @@
 import pytest
 import streamlit as st
+from streamlit.testing.v1 import AppTest
 
 from analytics import SURFACES, country_surface_results, mark_samples, normalize
 from conftest import PLAYER_COLUMNS
-from research_ui import ATLAS_MODES, atlas_standouts, surface_matrix
+from research_ui import ATLAS_MODES, atlas_standouts, gap_text, surface_matrix
 
 
 @pytest.mark.parametrize("mode", ATLAS_MODES)
@@ -63,3 +64,49 @@ def test_standout_cards_use_eligible_extrema_and_show_sample_sizes(monkeypatch):
     assert "United States" not in rendered[0]
     assert rendered[0].count("2 active players · 40 outcomes") == 2
     assert "85.0%" in rendered[0] and "71.7%" in rendered[0]
+
+
+def test_country_focus_shows_all_surfaces_and_preserves_the_rank_scope_benchmark():
+    app = AppTest.from_string("""
+from analytics import normalize, summarize
+from research_ui import surface_atlas
+
+players = normalize([
+    (1, "Fixture A", "ESP", 1, "Clay", 18, 2),
+    (2, "Fixture B", "ESP", 2, "Clay", 16, 4),
+    (1, "Fixture A", "ESP", 1, "Grass", 3, 2),
+    (3, "Fixture C", "FRA", 3, "Clay", 5, 15),
+    (4, "Fixture D", "FRA", 4, "Clay", 7, 13),
+], ("player_id", "player", "country", "rank", "surface", "wins", "losses"), player=True)
+surface_atlas(players, summarize(players, ["country", "surface"]))
+""").run()
+    app.multiselect(key="atlas_countries").set_value(["ESP"])
+    app.multiselect(key="atlas_surfaces").set_value(["Clay"]).run()
+    app.selectbox(key="atlas_focus_country").set_value("ESP").run()
+
+    def profile():
+        return next(
+            node.proto.body for node in app.get("html") if '<section class="atlas-profile"' in node.proto.body
+        )
+
+    assert not app.exception
+    assert "Spain (ESP)" in profile()
+    assert all(f"<h4>{surface}</h4>" in profile() for surface in SURFACES)
+    assert "All four surfaces" in profile()
+    assert "Cohort 57.5%" in profile()
+    assert "Low sample" in profile()
+    assert "No outcomes" in profile()
+
+    app.radio(key="atlas_mode").set_value("Surface advantage").run()
+    assert "+27.5 pp" in profile()
+    app.radio(key="atlas_mode").set_value("Player outcomes").run()
+    assert "<strong>40</strong>" in profile()
+
+    app.multiselect(key="atlas_countries").set_value(["FRA"]).run()
+    assert not app.exception
+    assert app.selectbox(key="atlas_focus_country").value is None
+
+
+@pytest.mark.parametrize("value", [0, -0.00001, 0.00001])
+def test_gap_text_displays_rounded_zero_without_a_direction(value):
+    assert gap_text(value) == "0.0 pp"

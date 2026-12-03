@@ -68,7 +68,15 @@ def test_offline_methodology_discloses_unverified_classification_details():
     editorial_html = "\n".join(element.proto.body for element in app.get("html"))
     assert "Research question" in editorial_html
     assert "Read-only query definitions" in editorial_html
-    assert "Causal claims" in editorial_html
+    assert "Sporting nationality" in editorial_html
+    assert "Birthplace, upbringing, and training location require separate evidence" in editorial_html
+    assert any("Causal claims" in item.value for item in app.markdown)
+    sample_rationale = next(item.value for item in app.caption if "display safeguards" in item.value)
+    assert "3 active players and 30 outcomes" in sample_rationale
+    assert "2 active players and 10 outcomes" in sample_rationale
+    measures = next(item.value for item in app.markdown if "Research Lab sensitivity" in item.value)
+    assert "at least three active focal players" in measures
+    assert "The rate change requires both scenarios to qualify" in measures
 
 
 def test_rank_panel_renders_a_chart_and_preserves_within_band_samples():

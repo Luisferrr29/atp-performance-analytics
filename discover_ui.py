@@ -81,6 +81,8 @@ def _finding_cards(findings):
         direction = "above" if result["advantage_pp"] > 0 else "below"
         active = int(result["active_players"])
         played = int(result["played"])
+        below_default = active < DISCOVER_MIN_PLAYERS or played < DISCOVER_MIN_OUTCOMES
+        qualification = '<strong>Below Discover’s default minimums</strong><br>' if below_default else ""
         cards.append(f"""
             <article class="discover-finding" style="--finding-surface: {SURFACE_COLORS[surface]}">
               <p class="discover-finding-surface">{surface}</p>
@@ -88,10 +90,10 @@ def _finding_cards(findings):
               <p class="discover-finding-gap">{gap_text(result['advantage_pp'])}</p>
               <p class="discover-finding-context">{direction.capitalize()} the cohort on this surface</p>
               <p class="discover-finding-explanation">
-                A <strong>{rate_text(result['win_rate'])}</strong> observed win rate against the
-                <strong>{rate_text(result['cohort_rate'])}</strong> surface benchmark.
+                A <strong>{rate_text(result['win_rate'])}</strong> observed win rate versus the cohort’s
+                <strong>{rate_text(result['cohort_rate'])}</strong> across {result['cohort_outcomes']:,} outcomes.
               </p>
-              <p class="discover-finding-sample">{active:,} active {'player' if active == 1 else 'players'} ·
+              <p class="discover-finding-sample">{qualification}{active:,} active {'player' if active == 1 else 'players'} ·
                 {played:,} {'outcome' if played == 1 else 'outcomes'}</p>
             </article>
         """)
@@ -198,6 +200,11 @@ def _star_teaser(players, *, min_players, min_outcomes):
           </div>
         """)
         st.caption("Largest observed change across qualifying player removals, pooling all four surfaces.")
+        if (
+            summary["after_active_players"] < DISCOVER_MIN_PLAYERS
+            or summary["after_played"] < DISCOVER_MIN_OUTCOMES
+        ):
+            st.caption("The remaining sample is below Discover’s default minimums.")
         st.button(
             "Explore Country DNA", type="primary", key="discover_country_dna", on_click=_open_country_dna,
             args=(player["country"], player["player_id"]),
@@ -215,6 +222,10 @@ def discover(players, nationalities):
         st.write("The largest observed gaps between a country's win rate and the cohort on the same surface.")
         findings_slot = st.container()
         with st.expander("Finding thresholds"):
+            st.caption(
+                f"Discover starts at {DISCOVER_MIN_PLAYERS} active players and {DISCOVER_MIN_OUTCOMES} outcomes "
+                "per country and surface to keep the lead findings from depending on the smallest samples."
+            )
             columns = st.columns(2)
             min_players = columns[0].number_input(
                 "Minimum active players", min_value=1, value=DISCOVER_MIN_PLAYERS, key="discover_min_players",
@@ -229,7 +240,10 @@ def discover(players, nationalities):
         data = mark_samples(data, min_players=min_players, min_outcomes=min_outcomes)
         with findings_slot:
             _finding_cards(notable_findings(data))
-            st.caption(f"Minimum per finding · {min_players:,} active players and {min_outcomes:,} outcomes")
+            st.caption(
+                f"Current minimum per finding is {min_players:,} active players and {min_outcomes:,} outcomes. "
+                "These are display safeguards for descriptive results."
+            )
 
     with st.container(key="discover-answer"):
         _research_answer(data)

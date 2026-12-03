@@ -13,7 +13,7 @@ from analytics import (
 from country_names import country_label, country_name
 from design import page_intro
 from research_ui import (
-    DISCOVER_MIN_OUTCOMES, DISCOVER_MIN_PLAYERS, RESEARCH_QUESTION, SURFACE_COLORS,
+    DISCOVER_MIN_OUTCOMES, DISCOVER_MIN_PLAYERS, MIN_OUTCOMES, MIN_PLAYERS, RESEARCH_QUESTION, SURFACE_COLORS,
     findings_conclusion, flat_table, gap_text, rate_text, surface_key,
 )
 from ui_components import sample_inputs
@@ -92,6 +92,11 @@ def research_lab(players):
         )
         surface = selectors[1].selectbox("Surface", SURFACES, key="research_surface")
         with st.expander("Sample requirements"):
+            st.caption(
+                f"Splitting outcomes by rank leaves smaller samples, so exploratory bands start at {MIN_PLAYERS} "
+                f"active players and {MIN_OUTCOMES} outcomes. Sensitivity ranges also require at least three "
+                "active country players and enough outcomes after every removal."
+            )
             min_players, min_outcomes = sample_inputs("research")
 
     evidence = rank_band_evidence(
@@ -268,8 +273,8 @@ def methodology(players=None, nationalities=None):
             <article class="method-card">
                 <h3>Ranking and match records</h3>
                 <p>The study combines the January 6 ranking snapshot with results from selected tournaments.
-                The repository documents the input scope. Links to the raw ranking and match exports are unavailable
-                in those materials.</p>
+                The repository records the study's input scope. The project documentation has no public
+                source links for the original ranking export or raw match files.</p>
                 <a href="{SOURCE_REVISION}/README.md" target="_blank" rel="noopener noreferrer">Study documentation</a>
             </article>
             <article class="method-card">
@@ -287,7 +292,7 @@ def methodology(players=None, nationalities=None):
             <p class="method-date"><strong>January 6, 2025</strong><span>Ranking snapshot</span></p>
             <p><strong>100</strong><span>ATP cohort places</span></p>
             <p><strong>12</strong><span>Selected tournaments</span></p>
-            <p><strong>1,076</strong><span>Distinct match records</span></p>
+            <p><strong>1,076</strong><span>Match records</span></p>
             <p><strong>214</strong><span>Tournament participants</span></p>
         </section>
     """)
@@ -337,12 +342,21 @@ def methodology(players=None, nationalities=None):
             </article>
         </div>
     """)
+    st.caption(
+        f"Discover highlights groups with at least {DISCOVER_MIN_PLAYERS} active players and {DISCOVER_MIN_OUTCOMES} "
+        f"outcomes by default to avoid emphasizing thin samples. Surface Atlas, Country DNA, and Research Lab "
+        f"default to {MIN_PLAYERS} active players and {MIN_OUTCOMES} outcomes for finer exploratory comparisons. "
+        "These display safeguards govern which results the dashboard emphasizes."
+    )
     with st.expander("Measures and sample safeguards"):
         st.markdown(
             "- **Zero outcomes** produce N/A. An active player has at least one outcome in the selected group. "
-            f"Discover defaults to {DISCOVER_MIN_PLAYERS} active players and {DISCOVER_MIN_OUTCOMES} outcomes per finding.\n"
-            "- **Cohort benchmark** includes the focal group. In Research Lab, each removal excludes that "
-            "player's outcomes from both the focal country and benchmark.\n"
+            "The cohort benchmark includes the focal group.\n"
+            "- **Research Lab sensitivity** uses qualifying bands with at least three active focal players. "
+            "The selected outcome minimum applies after each single-player removal. Each removal recalculates "
+            "the country and cohort rates within the same rank band.\n"
+            "- **Country DNA exclusions** display an adjusted rate when the remaining sample meets the selected "
+            "player and outcome minimums. The rate change requires both scenarios to qualify.\n"
             "- **Win share** divides the selected player's wins by the country's original total wins. The rate "
             "change subtracts the original win percentage from the rate after removal.\n"
             "- **Specialization spread** is the highest minus lowest surface advantage across at least two eligible surfaces.\n"
@@ -358,17 +372,26 @@ def methodology(players=None, nationalities=None):
                 selected events can affect country comparisons. Rankings can still vary within a band.</li>
                 <li><strong>Related outcomes.</strong> A player can contribute several results and two results
                 can come from the same match. The aggregate views cannot separate those dependencies.</li>
-                <li><strong>Nationality and causality.</strong> The recorded country code cannot establish birthplace,
-                upbringing, or training location. Causal claims would require a different study design.</li>
+                <li><strong>Sporting nationality.</strong> The country code reflects the player's sporting nationality
+                in the study data. Birthplace, upbringing, and training location require separate evidence.</li>
             </ul>
         </section>
     """)
+    st.caption(
+        "Statistical background on observational comparisons and confounding. "
+        "[OpenIntro Statistics, Observational studies]"
+        "(https://github.com/OpenIntroStat/openintro-statistics/blob/master/ch_intro_to_data/TeX/ch_intro_to_data.tex#L1048-L1087)"
+    )
 
     with st.container(key="method-conclusion"):
         st.subheader("Research Conclusion")
         st.write(study_observations(players, nationalities))
         st.write(
-            "The results describe associations in the selected events. Rank-band comparisons help assess whether a "
-            "gap persists among similarly ranked players. Star Player Impact shows how one player can affect a "
-            "country's pooled rate. That rate change depends on wins and total outcomes."
+            "The observed gaps describe associations between sporting nationality and surface performance in the selected "
+            "events. Rank-band comparisons show whether those gaps persist among broadly similar baseline ranks. "
+            "Star Player Impact shows how sensitive a country's pooled win rate is to the results of one player."
+        )
+        st.write(
+            "Tournament selection, opponent mix, and ranking differences within bands can still shape these patterns. "
+            "Causal claims would require a study design that addresses those differences."
         )

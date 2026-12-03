@@ -16,7 +16,7 @@ from analytics import (
     summarize,
 )
 from country_names import country_label, country_name
-from research_ui import SURFACE_COLORS, flat_table, gap_text, rate_text, show_atlas_table
+from research_ui import MIN_OUTCOMES, MIN_PLAYERS, SURFACE_COLORS, flat_table, gap_text, rate_text, show_atlas_table
 from star_impact import star_player_impact
 from ui_components import sample_inputs
 
@@ -33,6 +33,11 @@ def country_dna(players, nationalities):
     selector, filters = st.columns([3, 2], vertical_alignment="bottom")
     country = selector.selectbox("Country", countries, format_func=country_label, key="dna_country")
     with filters.expander("Sample requirements"):
+        st.caption(
+            f"The exploratory default of {MIN_PLAYERS} active players and {MIN_OUTCOMES} outcomes keeps smaller "
+            "national samples visible for inspection. Sparse rates are labeled, and a player-removal comparison "
+            "requires both scenarios to meet the selected minimums."
+        )
         min_players, min_outcomes = sample_inputs("dna")
 
     country_rows = players.loc[players["country"].eq(country)]
