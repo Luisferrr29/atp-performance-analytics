@@ -7,9 +7,12 @@ import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
 from analytics import DataContractError
+from comparison_ui import comparison_lab
+from country_dna_ui import country_dna
 from database import load_views
-from lab_ui import country_dna, matchup_lab, player_lab, research_lab
-from research_ui import brand, discover, methodology, research_hero, surface_atlas
+from player_lab_ui import player_lab
+from research_methods import methodology, research_lab
+from research_ui import brand, discover, research_hero, surface_atlas
 
 st.set_page_config(
     page_title="ATP Surface Intelligence", page_icon="🎾",
@@ -21,7 +24,7 @@ NAVIGATION = {
     "Surface Atlas": surface_atlas,
     "Country DNA": country_dna,
     "Player Lab": player_lab,
-    "Surface Matchup Lab": matchup_lab,
+    "Surface Comparison Lab": comparison_lab,
     "Research Lab": research_lab,
     "Methodology": methodology,
 }
@@ -51,27 +54,34 @@ def main():
     page = st.radio("Dashboard page", NAVIGATION, horizontal=True, label_visibility="collapsed", key="navigation", width="stretch")
     if page == "Discover":
         research_hero()
-    if page == "Methodology":
-        methodology()
-        return
 
-    refresh = st.sidebar.button("Refresh data", help="Query Supabase again before the five-minute cache expires.")
+    is_methodology = page == "Methodology"
+    refresh = not is_methodology and st.sidebar.button(
+        "Refresh data", help="Query Supabase again before the five-minute cache expires.",
+    )
+    data = None
     try:
         dsn = database_url()
-        if not dsn:
+        if dsn:
+            if refresh:
+                cached_views.clear(dsn)
+            with st.spinner("Loading Supabase results…"):
+                data = cached_views(dsn)
+        elif not is_methodology:
             st.info("Set ATP_DATABASE_URL in Streamlit secrets or the server environment to load live results.")
-            return
-        if refresh:
-            cached_views.clear(dsn)
-        with st.spinner("Loading Supabase results…"):
-            players, nationalities = cached_views(dsn)
     except DataContractError as error:
-        st.error(str(error))
-        return
+        if not is_methodology:
+            st.error(str(error))
     except psycopg.Error:
-        st.error("Supabase results are unavailable. Check the connection settings and read-only access to both views, then refresh.")
-        return
+        if not is_methodology:
+            st.error("Supabase results are unavailable. Check the connection settings and read-only access to both views, then refresh.")
 
+    if is_methodology:
+        methodology(*(data or ()))
+        return
+    if data is None:
+        return
+    players, nationalities = data
     if players.empty:
         st.info("The player performance view returned no results.")
         return

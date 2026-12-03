@@ -44,6 +44,10 @@ def test_filters_and_pages(monkeypatch, view_data):
     assert not app.exception
     assert [item.value for item in app.metric] == ["3", "2", "15", "66.7%"]
     assert chart_count(app) == 1
+    assert app.radio(key="navigation").options == [
+        "Discover", "Surface Atlas", "Country DNA", "Player Lab",
+        "Surface Comparison Lab", "Research Lab", "Methodology",
+    ]
 
     app.button[0].click().run()
     assert not app.exception
@@ -56,7 +60,7 @@ def test_filters_and_pages(monkeypatch, view_data):
     assert not app.exception
     assert chart_count(app) == 1
     assert app.multiselect(key="player_selection").value == ["1"]
-    assert set(app.dataframe[1].value["Sample"]) == {"No outcomes", "Meets minimum"}
+    assert set(app.dataframe[0].value["Sample"]) == {"No outcomes", "Meets minimum"}
     app.multiselect(key="player_selection").set_value(["2", "3"]).run()
     assert not app.exception
     assert set(app.dataframe[0].value["Player"]) == {"Fixture Player B", "Fixture Player C"}
@@ -95,6 +99,8 @@ def test_atlas_filters_metrics_and_empty_states(monkeypatch, view_data):
 
     app.radio(key="navigation").set_value("Surface Atlas").run()
     assert not app.exception
+    assert set(app.dataframe[0].value["Country"]) == {"AAA"}
+    app.checkbox(key="atlas_show_all").check().run()
     assert set(app.dataframe[0].value["Sample"]) == {"Meets minimum", "Low sample", "No outcomes"}
     assert "N/A" in app.dataframe[0].value["Win %"].tolist()
 
@@ -105,7 +111,11 @@ def test_atlas_filters_metrics_and_empty_states(monkeypatch, view_data):
     assert app.dataframe[0].value.loc[0, "Cohort outcomes"] == 11
 
     app.radio(key="atlas_mode").set_value("Player outcomes").run()
+    app.checkbox(key="atlas_show_all").uncheck().run()
     app.number_input(key="atlas_min_outcomes").set_value(12).run()
+    assert not app.dataframe
+    assert "No selected country meets both" in app.info[0].value
+    app.checkbox(key="atlas_show_all").check().run()
     assert "Meets minimum" not in app.dataframe[0].value["Sample"].tolist()
     app.slider(key="atlas_ranks").set_value((21, 50)).run()
     assert app.dataframe[0].value.loc[0, "Cohort outcomes"] == 1
@@ -120,7 +130,7 @@ def test_matchup_sample_threshold_controls_observed_gap(monkeypatch, view_data, 
     monkeypatch.setenv("ATP_DATABASE_URL", "fixture-matchup")
     monkeypatch.setattr(database, "load_views", lambda _: (players, view_data[1]))
     app = AppTest.from_file(str(APP)).run()
-    app.radio(key="navigation").set_value("Surface Matchup Lab").run()
+    app.radio(key="navigation").set_value("Surface Comparison Lab").run()
     assert not app.exception
     assert not app.metric
     assert "Both groups must meet" in app.info[0].value
@@ -130,6 +140,11 @@ def test_matchup_sample_threshold_controls_observed_gap(monkeypatch, view_data, 
     assert app.metric[0].value == "+47.7 pp"
     assert chart_count(app) == 1
     assert app.dataframe[0].value["Outcomes"].tolist() == [11, 8]
+
+    app.selectbox(key="comparison_excluded").set_value("2").run()
+    assert not app.exception
+    assert app.metric[1].value == "+55.0 pp"
+    assert app.dataframe[1].value["Outcomes"].tolist() == [10, 8]
 
     app.slider(key="matchup_ranks").set_value((1, 20)).run()
     assert not app.exception

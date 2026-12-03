@@ -169,8 +169,12 @@ RANK_BANDS = {
 }
 
 
-def player_surface_results(player_rows, player_ids, surfaces):
-    """Compare each selected player's result with the same-scope country and cohort."""
+def player_surface_results(player_rows, player_ids, surfaces, *, leave_one_out=False):
+    """Compare each player with country and cohort benchmarks in the filtered scope.
+
+    When requested, exclude each focal player's own outcomes from their country
+    benchmark independently. The cohort benchmark always uses the full scope.
+    """
     profiles = player_rows.loc[player_rows["player_id"].isin(player_ids), ["player_id", "player", "country", "rank"]]
     profiles = profiles.drop_duplicates()
     selected = profiles.merge(pd.DataFrame({"surface": list(surfaces)}), how="cross")
@@ -179,13 +183,21 @@ def player_surface_results(player_rows, player_ids, surfaces):
     results[["wins", "losses"]] = results[["wins", "losses"]].fillna(0).astype(int)
     results = with_rates(results)
     benchmarks, _ = country_surface_results(player_rows, surfaces=surfaces)
-    components = benchmarks.rename(
-        columns={"played": "country_outcomes", "win_rate": "country_rate"}
-    )
-    return results.merge(
-        components[["country", "surface", "country_outcomes", "country_rate", "cohort_outcomes", "cohort_rate"]],
+    components = benchmarks.rename(columns={
+        "wins": "country_wins", "played": "country_outcomes", "active_players": "country_players",
+    })
+    results = results.merge(
+        components[["country", "surface", "country_wins", "country_outcomes",
+                    "country_players", "cohort_outcomes", "cohort_rate"]],
         on=["country", "surface"], how="left",
-    ).sort_values("rank", kind="stable")
+    )
+    if leave_one_out:
+        results["country_wins"] -= results["wins"]
+        results["country_outcomes"] -= results["played"]
+        results["country_players"] -= results["played"].gt(0).astype(int)
+    denominator = results["country_outcomes"].where(results["country_outcomes"] > 0)
+    results["country_rate"] = results["country_wins"].div(denominator)
+    return results.drop(columns="country_wins").sort_values("rank", kind="stable")
 
 
 def specialization_range(frame):
@@ -196,16 +208,21 @@ def specialization_range(frame):
     return rates.max() - rates.min()
 
 
-def country_comparison(player_rows, country_a, country_b, surface, *, min_players, min_outcomes):
-    """Compare two countries' observed results on a single surface."""
+def country_comparison(
+    player_rows, country_a, country_b, surface, *, min_players, min_outcomes, reference_rows=None,
+):
+    """Compare two countries' observed results against the chosen surface reference."""
     data, _ = country_surface_results(player_rows, surfaces=(surface,))
     rows = data.set_index("country").reindex([country_a, country_b]).reset_index()
     rows["surface"] = surface
     for field in ("wins", "losses", "played", "active_players"):
         rows[field] = rows[field].fillna(0).astype(int)
-    for field in ("cohort_rate", "cohort_outcomes"):
-        baseline = data[field].iloc[0] if not data.empty else (0 if field == "cohort_outcomes" else float("nan"))
-        rows[field] = baseline
+    reference = player_rows if reference_rows is None else reference_rows
+    reference = reference.loc[reference["surface"].eq(surface)]
+    cohort_outcomes = int(reference["played"].sum())
+    rows["cohort_outcomes"] = cohort_outcomes
+    rows["cohort_rate"] = reference["wins"].sum() / cohort_outcomes if cohort_outcomes else float("nan")
+    rows["advantage_pp"] = (rows["win_rate"] - rows["cohort_rate"]) * 100
     rows = mark_samples(rows, min_players=min_players, min_outcomes=min_outcomes)
     if rows["sample"].eq("Meets minimum").all():
         return rows, (rows["win_rate"].iloc[0] - rows["win_rate"].iloc[1]) * 100

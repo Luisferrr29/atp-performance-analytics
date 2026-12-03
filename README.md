@@ -4,11 +4,11 @@ A Streamlit research dashboard for a Master's Database Systems project. Is natio
 
 ## Dashboard
 
-- **Discover** introduces the research question, reports cohort metrics, and highlights the largest supported positive and negative country–surface gaps from the current data.
-- **Surface Atlas** switches the country-by-surface matrix between win percentage, advantage in percentage points, and outcomes. Filter by country, surfaces, January 6 rank, and minimum active players and outcomes. Inspect the values and denominators behind each cell.
-- **Country DNA** shows a four-surface profile, sample sizes, strongest and weakest supported surfaces, and the highest-ranked cohort players for a country.
-- **Player Lab** explores individual profiles or compares up to four players against country and cohort benchmarks within the selected rank range.
-- **Surface Matchup Lab** measures the observed historical win-rate gap between two countries on a selected surface and rank range. Both countries must meet the selected sample minimums before a gap appears.
+- **Discover** introduces the research question, reports cohort metrics, and uses adjustable sample thresholds for finding cards and a descriptive research conclusion.
+- **Surface Atlas** switches the country-by-surface matrix between win percentage, advantage in percentage points, and outcomes. Filter by country, surfaces, January 6 rank, and minimum active players and outcomes. Inspect the values and denominators behind each cell, show sparse countries when needed, and compare eligible countries in the surface leaderboards.
+- **Country DNA** shows a four-surface profile, sample sizes, strongest and weakest supported surfaces, and the highest-ranked cohort players for a country. Star Player Impact recomputes country rates and sample sizes after removing one selected player.
+- **Player Lab** explores individual profiles or compares up to four players against country and cohort benchmarks within the selected rank range. A leave-this-player-out option removes only the focal player from their country benchmark.
+- **Surface Comparison Lab** compares two countries’ observed results within a surface and rank range and tests how removing one player changes the gap. The original cohort benchmark stays fixed. Both countries must meet the selected sample minimums before a gap appears.
 - **Research Lab** compares country–surface results within three January 6 ranking bands and exposes player-level evidence and leave-one-player-out sensitivity where supported.
 - **Methodology** documents the research question, data lineage, PostgreSQL views, measures, and limitations.
 
@@ -56,7 +56,7 @@ The player view excludes walkovers. The dashboard uses wins divided by wins plus
 
 For full-cohort country comparisons, the dashboard uses the nationality view when its nonzero country and surface totals agree with the player view. If those totals differ, it shows a warning and uses the player view's outcomes. Player and rank filters also use player-level outcomes to keep country comparisons within the selected cohort subset. Faster Hard and Slower Hard are project-defined speed categories.
 
-**Surface advantage** is the country win percentage minus the weighted win percentage for all cohort players on the same surface and, in Surface Atlas, within the same selected rank range. The benchmark includes the country being compared. Country display filters and sample minimums leave it unchanged. An active player has at least one competitive outcome in the group. Discover uses at least two active players and ten outcomes per highlighted country–surface cell. Surface Atlas lets readers adjust those minimums and inspect sparse cells. These thresholds are display safeguards and the gaps are descriptive, with no causal interpretation.
+**Surface advantage** is the country win percentage minus the weighted win percentage for all cohort players on the same surface and, in Surface Atlas, within the same selected rank range. The benchmark includes the country being compared. Country display filters and sample minimums leave it unchanged. An active player has at least one competitive outcome in the group. Discover defaults to at least three active players and 30 outcomes per highlighted country–surface cell. Surface Atlas lets readers adjust those minimums and inspect sparse cells. These thresholds are display safeguards and the gaps are descriptive, with no causal interpretation.
 
 **Specialization spread** is the range of cohort-relative surface advantages across a country's eligible surfaces. It requires at least two eligible surfaces.
 
